@@ -13,7 +13,9 @@ start to MFA's end) once every 2.5 s.  The aligner takes the first "Alexa" in it
 window, so each wake word (SIGUSR1: ended 128 ms before the capture thread sees it) is sent for 200 ms before one ends,
 by the capture's clock: the log's "request from capture sample" at its boot+ time (CLOCK_BOOTTIME), 16 samples a ms.
 The German aligner puts its end 70 ms before MFA's for every Pryon's end from 400 ms before the word's to 200 ms after
-it (the English ones, in a German voice, find none near), so the end and the adaptation are checked in German."""
+it (the English ones, in a German voice, find none near), so the end and the adaptation are checked in German.
+The aligner is checked with the network (wordend.wae) taken away; at the end it is put back: English, German, French and
+Spanish go by it, Japanese by the aligner still."""
 import asyncio, glob, os, re, shutil, tempfile, time
 import numpy as np
 from aioesphomeapi import VoiceAssistantEventType as Ev
@@ -21,6 +23,7 @@ from esphome_common import ROOT, LEAD_IN, check, until, sync, home_assistant, ru
 
 PORT, HTTP_PORT, WEB, HTTPS_PORT, SELF_PORT = 17191, 17192, 17193, 17194, 17195
 SLOW = tempfile.mktemp(suffix=".ms")
+NET = os.path.join(tempfile.mkdtemp(), "wakealign", "wordend.wae")  # a copy of wakealign/, for taking the network out
 PERIOD = 40000                                  # samples: the loop
 WORD = np.fromfile(os.path.join(ROOT, "testdata", "alexa_omnivoice.raw"), "<i2"); WORD_END = len(WORD)
 
@@ -114,15 +117,27 @@ async def main(e):
     check(use and int(use[1]) >= 5 and len(saved) == 1 and os.path.getsize(saved[0]) > 500000,
           f"speaker adaptation in use from the 5th request it learnt from ({use and use[0]}), saved: {[os.path.basename(f) for f in saved]}")
 
+    # the network back: not for Japanese, which it was not trained on; the four languages it was, each by it.  Japanese
+    # first: a file once missing is not looked for again until a word goes without the network (main.c end_net)
+    os.rename(NET + ".off", NET); zone(e, "Asia/Tokyo"); e.page.set(speech_language="ja")
+    lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
+    check(re.search(r"aligned by \S*/alexa-ja-JP\.wa", lines) and "the network" not in lines, f"Japanese: by the aligner: {re.findall(r'wake: .*', lines)}")
+    for n, (z, lang) in enumerate((("Canada/Eastern", "en"), ("Europe/Berlin", "de"), ("Europe/Paris", "fr"), ("Europe/Madrid", "es"))):
+        zone(e, z); e.page.set(speech_language=lang)
+        lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
+        check(re.search(r"the word ends [-+]\d+ ms from Pryon's end \(the network in \d+ ms\)", lines) and secs is not None
+              and (n or re.search(r"the word's end found by \S*/wordend\.wae", lines)), f"{lang}: the end by the network: {re.findall(r'wake: the .*', lines)}")
+
 
 if __name__ == "__main__":
     cap = tempfile.mktemp(suffix=".raw"); capture(cap)
     models = tempfile.mkdtemp(); os.makedirs(os.path.join(models, "alexa-pt-BR"))       # Amazon's Brazilian "Alexa" installed
     open(os.path.join(models, "alexa-pt-BR", "pryon.manifest"), "w").close()
-    try: run(main, (PORT, HTTP_PORT, WEB, HTTPS_PORT, SELF_PORT), {"HASSMIC_CAP": cap, "HASSMIC_WAKEALIGN": os.path.join(ROOT, "wakealign"),
+    shutil.copytree(os.path.join(ROOT, "wakealign"), os.path.dirname(NET)); os.rename(NET, NET + ".off")
+    try: run(main, (PORT, HTTP_PORT, WEB, HTTPS_PORT, SELF_PORT), {"HASSMIC_CAP": cap, "HASSMIC_WAKEALIGN": os.path.dirname(NET),
                                                                    "HASSMIC_FAKE_KEYWORD": "1", "HASSMIC_FAKE_ALIGN_SLOW": SLOW,
                                                                    "HASSMIC_MODELS": models}, log=True)
     finally:
         for f in (cap, SLOW):
             if os.path.exists(f): os.unlink(f)
-        shutil.rmtree(models, ignore_errors=True)
+        shutil.rmtree(models, ignore_errors=True); shutil.rmtree(os.path.dirname(os.path.dirname(NET)), ignore_errors=True)

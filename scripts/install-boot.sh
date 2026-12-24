@@ -243,7 +243,7 @@ t "rm -rf /data/local/hassmic/ota; rm -f /data/local/hassmic/hassmic /data/local
 # the wake word aligners too, as bundle.sh ships them (sysinstall.sh leaves them out where /system has no room)
 FILES="$OUT/hassmic $OUT/runas $OUT/NOTICE $(ls $OUT/plugrun $OUT/pryon_test $OUT/*.ko $OUT/libhmui.so 2>/dev/null || true) $OUT/otatool secrets/update.pub $RELEASE_PUB $DDIR/device.conf
        scripts/system/boot.sh scripts/system/main.sh scripts/system/sysinstall.sh scripts/device/lockdown.sh scripts/device/alexa-off.sh scripts/device/alexa-on.sh scripts/device/artifact-install.sh scripts/device/wifi.sh scripts/device/roam.sh scripts/device/wifictl.dex scripts/device/ringbar.dex scripts/device/screen.dex
-       ${HOME_APK:+scripts/device/$HOME_APK} $(echo wakealign/*.wa wakealign/*.was)"
+       ${HOME_APK:+scripts/device/$HOME_APK} $(echo wakealign/*.wa wakealign/*.was wakealign/*.wae)"
 t "rm -rf $STAGE; mkdir -p $STAGE"
 adb push $FILES $DDIR/hassmic.rc $STAGE/ > /dev/null
 t "chmod 755 $STAGE/otatool; sh $STAGE/sysinstall.sh install $STAGE && touch $STAGE/ok"

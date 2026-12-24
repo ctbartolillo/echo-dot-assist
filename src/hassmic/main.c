@@ -69,6 +69,7 @@
 #include "wordtail.h"
 #include "scorebias.h"
 #include "wakealign.h"
+#include "wordend.h"
 #include "netaddr.h"
 #include "netio.h"
 #include "lux.h"
@@ -2682,8 +2683,8 @@ static void align_resolve(int slot)                 /* capture thread */
 static uint64_t align_key;                          /* capture thread: the wake word a run was started (or given up) for */
 static uint64_t align_skipped;                      /* capture thread: one that got none (a run busy, no thread): by the level */
 static _Atomic uint64_t align_done;                 /* the one whose answer is in align_at, align_ms (set before it) */
-static int64_t align_at; static long long align_ms;
-static struct { const struct wakealign *wa; int16_t win[WAKEALIGN_BEFORE + WAKEALIGN_AFTER]; size_t n; uint64_t from, end, stop; int adapt; } job;
+static int64_t align_at; static long long align_ms; static int align_by_net;         /* align_by_net: the network's (wordend.h) */
+static struct { const struct wakealign *wa; char net[600]; int16_t win[WAKEALIGN_BEFORE + WAKEALIGN_AFTER]; size_t n; uint64_t from, end, stop; int adapt; } job;
 /* align_thread's: a household's statistics per feature space in memory (557 KB each), one per acoustic model of
  * tools/wakealign/build.sh; past that the one used longest ago makes room, saved first */
 #define ADAPT_SPACES 5
@@ -2724,10 +2725,37 @@ static void align_said(char *s, size_t n, long e)   /* e: in the window, -1 none
     else snprintf(s, n, "%+lld ms", ((long long)job.from + e - (long long)job.end) * 1000 / CAP_RATE);
 }
 
+static void align_slow(void)                        /* tests: a CPU too busy for it (word_tail_end's ALIGN_LATE): the ms in that file, read each run */
+{
+    const char *slow = getenv("HASSMIC_FAKE_ALIGN_SLOW"); FILE *sf; int ms = 0;
+    if (slow && (sf = fopen(slow, "r"))) { if (fscanf(sf, "%d", &ms) != 1) ms = 0; fclose(sf); }
+    if (ms > 0) usleep((useconds_t)ms * 1000);
+}
+
+/* align_thread's: the word end network in the file job.net, NULL none.  Kept until a word goes without one: both slots'
+ * words are mostly of one language */
+static const struct wordend *end_net(void)
+{
+    static struct wordend *net; static char from[sizeof job.net];
+    if (!strcmp(from, job.net)) return net;
+    wordend_free(net); snprintf(from, sizeof from, "%s", job.net);
+    if ((net = job.net[0] ? wordend_load(job.net) : NULL)) LOGT(LOG_REQUESTS, "wake: the word's end found by %s\n", job.net);
+    return net;
+}
+
 static void *align_thread(void *arg)
 {
     (void)arg;
     long long t0 = mono_ms();
+    /* the network where the language has one: the aligner is not run then, and the speaker adaptation learns nothing */
+    const struct wordend *net = end_net(); long w = net ? wordend_at(net, job.win, job.n) : -1;
+    align_by_net = w >= 0 && align_near((int64_t)(job.from + (uint64_t)w));
+    if (align_by_net) {
+        align_at = (int64_t)(job.from + (uint64_t)w);
+        align_slow(); align_ms = mono_ms() - t0;
+        atomic_store(&align_done, job.end); atomic_store(&align_busy, 0);
+        return NULL;
+    }
     int slot = job.adapt ? adapt_for(wakealign_space(job.wa)) : -1;
     struct wakealign_adapt *ad = slot >= 0 ? adapts[slot].ad : NULL;
     int adapted = 0; long e = -1, by_adapt = -1;
@@ -2743,10 +2771,7 @@ static void *align_thread(void *arg)
         align_said(plain, sizeof plain, e); align_said(adapt, sizeof adapt, by_adapt);
         LOGT(LOG_REQUESTS, "wake: the aligner's end, from Pryon's end: %s, with the speaker adaptation %s\n", plain, ad && ad->have ? adapt : "not in use");
     }
-    /* tests: a CPU too busy for it (word_tail_end's ALIGN_LATE): the ms in that file, read each run */
-    const char *slow = getenv("HASSMIC_FAKE_ALIGN_SLOW"); FILE *sf; int ms = 0;
-    if (slow && (sf = fopen(slow, "r"))) { if (fscanf(sf, "%d", &ms) != 1) ms = 0; fclose(sf); }
-    if (ms > 0) usleep((useconds_t)ms * 1000);
+    align_slow();
     align_ms = mono_ms() - t0;
     atomic_store(&align_done, job.end);             /* the answer is out: the capture thread may go on */
     if (ad && align_at >= 0) {
@@ -2771,6 +2796,14 @@ static void align_ahead(void)                       /* capture thread, before it
     uint64_t from = end > WAKEALIGN_BEFORE ? end - WAKEALIGN_BEFORE : 0, stop = end + WAKEALIGN_AFTER;
     if (ring_n > RING_SAMPLES && from < ring_n - RING_SAMPLES) from = ring_n - RING_SAMPLES;
     for (uint64_t i = from; i < stop; i++) job.win[i - from] = ring[i % RING_SAMPLES];
+    /* the word end network beside it, if it was trained on that language (alexa-en-US.wa: en); the others, Japanese for
+     * one, keep the aligner */
+    const char *file = align_file[slot], *base = strrchr(file, '/'), *lang = strrchr(file, '-');
+    base = base ? base + 1 : file; job.net[0] = 0;
+    for (lang = lang && lang > base ? lang - 1 : base; lang > base && *lang != '-'; lang--) ;
+    static const char trained[][4] = { "en-", "de-", "fr-", "es-" };
+    for (size_t i = 0; lang > base && i < sizeof trained / sizeof *trained; i++)
+        if (!strncmp(lang + 1, trained[i], 3)) snprintf(job.net, sizeof job.net, "%.*swordend.wae", (int)(base - file), file);
     job.wa = wake_align[slot]; job.n = (size_t)(stop - from); job.from = from; job.end = end; job.stop = stop;
     job.adapt = settings_on("wake_word_adaptation");
     pthread_t t;
@@ -2795,8 +2828,8 @@ static int64_t word_tail_end(uint64_t end, uint64_t to)
          * that busy would hold the whole request), then the level, and its answer is not taken any more */
         if (align_skipped != end && !in && to < end + WAKEALIGN_AFTER + ALIGN_LATE) return -1;
         if (align_skipped != end && in && align_at >= 0) {
-            if (!replay_whole) LOGT(LOG_REQUESTS, "wake: the word ends %+lld ms from Pryon's end (aligned in %lld ms)\n",
-                                       (long long)(align_at - (int64_t)end) * 1000 / CAP_RATE, align_ms);
+            if (!replay_whole) LOGT(LOG_REQUESTS, "wake: the word ends %+lld ms from Pryon's end (%s in %lld ms)\n",
+                                       (long long)(align_at - (int64_t)end) * 1000 / CAP_RATE, align_by_net ? "the network" : "aligned", align_ms);
             return align_at;
         }
         if (told != end) {

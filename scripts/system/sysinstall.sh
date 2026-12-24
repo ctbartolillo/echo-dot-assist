@@ -97,7 +97,7 @@ trap '"$SRC/otatool" remount ro /system > /dev/null || say "partition still writ
       [ -z "$PVOL" ] || "$SRC/otatool" remount ro $PVOL > /dev/null || say "$PVOL still writable, the next boot mounts it read-only"' EXIT
 
 # new DEST from FILE with MODE OWNER LABEL: written beside DEST as DEST.new; nothing if DEST already has that content.
-# One that fails takes the .new files staged before it along (a whole aligner set is 2.5 MB) and ends the run.
+# One that fails takes the .new files staged before it along (a whole aligner set is 3.1 MB) and ends the run.
 # A file for / is made in /system and renamed to /: created in / it would get the label of /, rootfs, and SELinux
 # refuses that on this ext4 partition (no "rootfs labeledfs:filesystem associate"; checked for the file's label, so the
 # permissive su domain does not help; issue #2).  The rename keeps /system's label; relabelling to rootfs is refused the
@@ -190,7 +190,8 @@ if [ "$MODE" = uninstall ]; then
 fi
 
 mkdir -p $H; chown 0:2000 $H; chmod 755 $H; chcon $SYSLABEL $H
-# The wake word aligners (*.wa a word, *.was a language: 2.5 MB; hassmic reads them next to itself) are written only
+# The wake word aligners (*.wa a word, *.was a language, *.wae the word end network: 3.1 MB; hassmic
+# reads them next to itself) are written only
 # where the partition has room for them beside everything else this run writes, and a megabyte to spare: without them
 # hassmic finds the word's end by the level.  Counted as new() writes: a file the same as its destination takes nothing,
 # any other its whole size, beside the old one until commit().  Held against the aligners alone, the room could take
@@ -213,7 +214,7 @@ for f in "$SRC"/*; do
               cost "$f" $POLICY;;
     hassmic.rc) [ -n "$KEEP_INIT" ] || cost "$f" $RC;;
     update.pub) [ "$MODE" = install ] && cost "$f" $H/$n;;
-    *.wa|*.was) k0=$kb; cost "$f" $H/$n; [ $kb = $k0 ] || wa=1;;    # wa: one of them to write
+    *.wa|*.was|*.wae) k0=$kb; cost "$f" $H/$n; [ $kb = $k0 ] || wa=1;;    # wa: one of them to write
     *) cost "$f" $H/$n;;
     esac
 done
@@ -228,7 +229,7 @@ for f in "$SRC"/*; do
     case "$n" in
     hassmic.rc|sepolicy) continue;;
     update.pub) [ "$MODE" = install ] || continue; m=644;;
-    *.wa|*.was) [ $wa_fit = 1 ] || continue; m=644;;
+    *.wa|*.was|*.wae) [ $wa_fit = 1 ] || continue; m=644;;
     device.conf|VERSION|NOTICE|*.ko|release.pub|*.dex|*.apk|*.so) m=644;;
     *) m=755;;
     esac
@@ -274,7 +275,7 @@ commit
 # versions there was no room to replace.  The run's own stay, written now or the same already, also where the rest
 # left no room for new ones: a word file whose .was is gone or another is refused by its checks, never read wrong
 if [ "$SRC" != $H ]; then
-    for f in $H/*.wa $H/*.was; do
+    for f in $H/*.wa $H/*.was $H/*.wae; do
         [ -e "$f" ] && ! cmp -s "$f" "$SRC/${f##*/}" && rm -f "$f"
     done
 fi

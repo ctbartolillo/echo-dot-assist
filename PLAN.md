@@ -812,6 +812,22 @@ Run in this order. Each step says what it proves.
       build.sh with MFA 3.4.3 (2026-12-07) came out byte for byte. Tighter bounds on how far before Pryon's end the
       aligner may put it (align_near, 400 ms) tried and dropped: 100 ms took en-US Alexa 65.8 -> 69.0 % but all 73.7 ->
       70.8 %.
+- [~] The wake word's end by a network (2026-12-24; one Echo 2 at home in English, the rest on a PC). `wordend.wae`,
+      `wordend.c`, for English, German, French and Spanish; Japanese keeps the aligner. How it was made, the training data,
+      the settings and all the tests: docs/wake-word-network.md.
+      Why: when you say the command in one breath, the aligner is right 64 % of the time (docs/wake-word-end.md).
+      Right within 40 ms, aligner (the statistical model) -> neural network: English 81.8 -> 94.7 % (374 clips kept out of training, 2244 tests;
+      real people 89.0 -> 99.8 %, but the same 7 people are in the training data with other recordings; computer voices 72.2 -> 87.9 %, those with no pause after the word 61.7 -> 78.8 %), German
+      74.7 -> 86.7 %, French 75.3 -> 94.6 %, Spanish 68.9 -> 91.0 % (2720 corpus clips, none trained on). Commands cut by
+      more than 40 ms: English 4.2 -> 0.7 %, the others 14-21 -> about 2 %.
+      The corpus eval (docs/wake-word-end.md) can't judge English anymore, the network trained on those clips.
+      Echo 2 (radar): 18-67 ms a request, 21 in the median. 0.7 MB more in the bundle and on the system partition (3.1 MB
+      with the aligners; sysinstall.sh leaves all of them out if there's no room).
+      Tested with real people: 213 of the English clips; the other 161 and all 2720 German, French and Spanish ones are
+      computer generated voices.
+      Weak: commands said in one breath (above); the real people nearly all paused. German leaves a little more of the wake word in than before (10.0 -> 11.4 %).
+      Open: edge cases (really quiet commands), other Echos and homes, how fast it is on them, German/French/Spanish on
+      a real Echo, and whether a non-commercial file is OK to ship here.
 - [~] Silence ahead of each request (2026-10-29, issue #80, PR #71; PC).
       HA's VAD (assist_pipeline MicroVadSpeexEnhancer, pymicro-vad 1.0.1, HA 2026.10.1) is a new one per run:
       `Process10ms` gives -1 for chunks 0-75 (from zeros: first value at chunk 76), the segmenter takes -1 as 0 and

@@ -117,9 +117,9 @@ rm $S/NOTICE; run install 1; [ $r = 0 ] && [ ! -e $H/NOTICE ]; ok_ $? "an instal
 
 # the installers stage them (nothing here runs those: a tripwire against the lists losing them again)
 : > $Q/out
-grep -q '^FILES="$FILES $(echo wakealign/\*.wa wakealign/\*.was)"$' scripts/install-system.sh
+grep -q '^FILES="$FILES $(echo wakealign/\*.wa wakealign/\*.was wakealign/\*.wae)"$' scripts/install-system.sh
 ok_ $? "install-system.sh: the aligners among its files"
-grep -q '$(echo wakealign/\*.wa wakealign/\*.was)"$' scripts/install-boot.sh
+grep -q '$(echo wakealign/\*.wa wakealign/\*.was wakealign/\*.wae)"$' scripts/install-boot.sh
 ok_ $? "install-boot.sh: the same"
 
 exit $fail

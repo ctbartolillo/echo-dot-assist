@@ -21,7 +21,7 @@ issues are closed with a link; `docs/GUIDE.md` is only a map of old headings int
 `docs/SECURITY.md`; `docs/WINDOWS.md` the Echo Dot 2 from Windows for beginners; figures are CeTZ sources in `docs/img/src/`, rendered light+dark by `tools/figures.sh`; install instructions per model in `devices/<codename>/README.md`, guided by
 `scripts/setup.sh`; every Echo on Fire OS or Vega OS and its status in `devices/MODELS.md`), `DEVELOPMENT.md` (architecture, layout, tests, contributing), `PLAN.md` (phases, open issues, every measurement), `CHANGELOG.md`
 (user-visible changes by date), `docs/` (reverse-engineering findings: `FINDINGS.md`, `re-platform.md`, `re-pryon.md`, `re-aed.md`, `re-whisper.md`, `re-vad.md`, `re-a2dp-source.md`, `re-hfp.md` (phone calls over Bluetooth: where each chip puts a call's audio), `re-davs-login.md`, `re-thread.md` (the Echo 4's Thread and Zigbee radio), `zigbee.md` (zigbeed, our Zigbee stack), `wake-word-end.md` (where the request starts after the wake word: measurements on the speech
-corpus, tables generated into `wake-word-end/`), `re-checkers.md`, `re-athena.md`,
+corpus, tables generated into `wake-word-end/`), `wake-word-network.md` (how the word end network was made and tested), `re-checkers.md`, `re-athena.md`,
 `sendspin-digest.md`, `sendspin-latency.md` (Sendspin's output latency per model: the results, and the latency station that measures it), `kiosk-satellite.md`: Kiosk Satellite next to hassmic on the Shows).
 
 ## Build and test
@@ -488,6 +488,9 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   (en-US for the firmware's "alexa" and microWakeWord's); en-CA, en-AU, fr-CA take en-US's, en-GB's, fr-FR's files (the
   same models); made by `tools/wakealign/build.sh` from MFA's pretrained models, in git as `wakealign/` (2.5 MB; CC BY
   4.0, credited in `wakealign/README.md`); format 3: 16 Gaussians a pdf, float16, a check per GMM) in [Pryon's end - 1.5 s, + 0.5 s],
+  or, in English, German, French and Spanish (`wordend.wae`), by `wordend.c`: a small network on a spectrogram of the same
+  window, one for all of them and every wake word; the aligner then runs only when its answer is not near (`align_near`), and the speaker
+  adaptation learns nothing (`tools/wakealign/wordend.py`: numpy reference and file format; CC BY-NC-SA 4.0),
   run in `align_thread` (started by `align_ahead`; never on the capture thread, issue #77; the replay waits for
   `align_done`), taken in [-400 ms, +500 ms] of Pryon's end (it may start before it: Echo, Ziggy, the English models
   fire after the word); a pause after the word: the replay from its middle (the aligned silence's, or

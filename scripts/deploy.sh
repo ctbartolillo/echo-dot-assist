@@ -14,7 +14,7 @@ adb shell "mkdir -p $D"
 inst=$(adb shell "v=\$(cat /data/local/hassmic/ota/current/VERSION 2>/dev/null); echo \"\${v:--}\" > $D/hassmic.over; [ -f /system/hassmic/boot.sh ] && echo installed" | tr -d '\r')
 adb push $(ls $OUT/plugrun $OUT/rcpbridge $OUT/otbr-agent $OUT/otbr-agent-csl $OUT/ot-ctl $OUT/zigbeed $OUT/gprcp $OUT/mixcap $OUT/mixplay $OUT/pryon_test 2>/dev/null) $OUT/hassmic $OUT/runas $OUT/NOTICE $DDIR/device.conf scripts/device/*.sh testdata/alexa_espeak.raw $D/ >/dev/null
 # the wake word aligners (src/hassmic/wakealign.h)
-adb push wakealign/*.wa wakealign/*.was $D/ >/dev/null
+adb push wakealign/*.wa wakealign/*.was wakealign/*.wae $D/ >/dev/null
 [ -n "$ANDROID" ] && adb push scripts/device/wifictl.dex ${SCREEN_BAND:+scripts/device/ringbar.dex} $D/ >/dev/null
 [ -f $OUT/libhmui.so ] && adb push $OUT/libhmui.so scripts/device/screen.dex $D/ >/dev/null
 adb shell "chmod 755 $D/*; chmod 644 $D/NOTICE"

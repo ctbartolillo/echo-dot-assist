@@ -2,6 +2,24 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-24 — Fewer cut-off first words in English, German, French and Spanish
+
+- **The Echo is a lot better at telling where the wake word ends and your command starts** (issues #72, #79), so it's
+  less likely to cut off your first word or leave a piece of "Alexa" in front of it. Until now a statistical model did
+  this, by lining up the sounds of the wake word with what the Echo heard. Now a small neural network does it.
+- I ran the same test clips through both. With real people speaking English, the old model got it right 89 % of the time
+  and the new one 99.8 %. With computer generated voices, English went from 72 % to 88 %, German from 75 % to 87 %, French
+  from 75 % to 95 % and Spanish from 69 % to 91 %.
+- The real people score is probably better than what you'd get at home. The same 7 people are also in the training data,
+  just not with the recordings I tested on.
+- A short pause after the wake word still helps. Almost all of the real people in the test paused there, which makes it
+  easier. On the English computer clips with no pause, the old model got 62 % and the new one 79 %.
+- It works from your first request, with every built-in wake word, and there's nothing to set up. Other languages work
+  like before.
+- I could only test on a real Echo in English (my Echo 2nd gen, at home). I'm still testing edge cases, but it looks
+  promising so far.
+- How I made it and tested it: [docs/wake-word-network.md](docs/wake-word-network.md).
+
 ## 2026-12-24 — Echo 4: Zigbee joins that got stuck
 
 - **A Zigbee router joins the network you pick, also after a failed try** (issue #426). When a network let the Echo in

@@ -7,8 +7,9 @@ about it.
 
 > [!TIP]
 > **The short version.** The Echo has to guess where the wake word ends and your command begins, from the
-> microphone's audio, within half a second. It guesses right about three times in four, and nearly always right
-> when you pause briefly after the wake word. No setting makes it right every time.
+> microphone's audio, within half a second. In tests, mostly with computer generated voices, it got it right
+> about 9 times out of 10 in English, German, French and Spanish. Other languages still use the old way, which got about
+> 3 out of 4. A short pause after the wake word helps. No setting makes it right every time.
 >
 > **Wake word in the request** (settings page, **Voice › Requests**) does away with the guess: Home Assistant gets the whole
 > sentence, wake word included, and nothing can be cut or left over. It is the setting we recommend. With an AI (LLM)
@@ -34,12 +35,16 @@ about it.
    "Echo" and "Ziggy" a little after it, already in your command. On the Echo Show 5 the built-in English "Alexa"
    reportedly says it about a third of a second early ([issue #139](https://github.com/Gamer92000/echo-dot-assist/issues/139),
    being measured).
-2. **The Echo looks for the real end.** It keeps the last seconds of audio, waits half a second after "heard", and
-   lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
+2. **The Echo looks for the real end.** It keeps the last seconds of audio and waits half a second after "heard".
+   **If you speak English, German, French or Spanish**, a small neural network takes it from there. It looks at a picture
+   of the sound (a spectrogram) and finds where the wake word stops and the command starts. It's the same one for every
+   voice and wake word, so it doesn't need to learn anything from you.
+   [How it was made and tested](../wake-word-network.md).
+   **In other languages, like Japanese**, or if the network's answer is nowhere near "heard", the Echo lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
    Aligner does (its pretrained models, cut down to the wake words). The sounds are those of the language you speak
    (**Wake word › How it hears you › Language you speak** on the settings page), which need not be the wake word's. It also learns your voices
    and your room from every request, and uses that from the sixth on ("Learn how the wake word is said here").
-3. **A pause after the word wins.** If the aligned word runs into silence, or the level finds a short pause within
+3. **A pause after the word wins.** (Only when the sounds were lined up. The network already knows to start in the pause.) If the aligned word runs into silence, or the level finds a short pause within
    200 ms after it, the request starts in the middle of that pause.
 4. **A word without a model for this** (a microWakeWord model of your own, a language without sounds): the Echo
    waits for the pause after the word and starts there. **An alignment that came out nowhere near "heard"**: it looks for no pause
@@ -61,6 +66,7 @@ then one of:
 
 ```
 wake: the word ends -180 ms from Pryon's end (aligned in 132 ms)             the aligner's end
+wake: the word ends -120 ms from Pryon's end (the network in 21 ms)          the network's
 wake: 260 ms of the word's tail left out (a pause)                           the fallback's
 wake: the aligner's end, from Pryon's end: -680 ms, with the speaker ...     an answer too far off, not used
 ```
@@ -83,6 +89,27 @@ Amazon's "heard" alone would be right in 42 %, and the rule of earlier versions 
 is mostly by a little: in 12 % of all requests it cuts 40 to 100 ms off the first sound of the command (nearly all
 said in one breath), in 5 % it leaves 100 ms or more of the wake word in (one syllable, "-xa"), and in 1.5 % it cuts
 more than 200 ms (a short word like "an" or "aus").
+
+**That table is the old way**, a statistical model that lines up the sounds. Japanese still uses it. The neural network
+does better. This is how often each one found the right spot, on the same test clips:
+
+| Language | Voices in the test | Old statistical model | New neural network |
+|---|---|---|---|
+| English | 213 clips of real people | 89 % | **99.8 %** |
+| English | 161 computer generated clips | 72 % | **88 %** |
+| German | 1,661 computer generated clips | 75 % | **87 %** |
+| French | 570 computer generated clips | 75 % | **95 %** |
+| Spanish | 489 computer generated clips | 69 % | **91 %** |
+
+The real people score is probably better than what you'd get at home. The same 7 people are also in the training data, just
+not with these recordings. Almost all of them also paused for a moment after the wake word, which makes it easier. If you
+say it all in one breath, expect more misses: on the English computer clips with no pause, the old model got 62 % and the new one 79 %.
+
+It cuts a lot less off your command too: more than 40 ms in 0.7 % of the English tests, down from 4.2 %, and in about 2 %
+for the other three, down from 14 to 21 %. The English tests are a different set of clips, because the network learned from
+the English ones in this corpus. On a real Echo it's only
+been tested in English so far, and edge cases are still being tested, but it looks promising. All the details:
+[How the wake word network was made and tested](../wake-word-network.md).
 
 Real homes differ from the corpus: real voices vary more than synthetic ones, and the Echo's own microphone
 processing was not simulated. Every number, and how it was measured: [Where the request starts after the wake
@@ -169,7 +196,8 @@ A short pause after the wake word ("Alexa … turn on the light") lets the Echo 
 - **Wake word › How it hears you › Language you speak**: the language you speak, not the wake word's. German voices
   saying the English "Alexa" were found in 48 of 75 tests with German sounds, in 23 with English ones. Automatic
   goes by Home Assistant's time zone and home location; the page shows what it found.
-- **"Learn how the wake word is said here"** (on by default): leave it on. It starts to help from the sixth request
+- **"Learn how the wake word is said here"** (on by default): leave it on. English, German, French and Spanish hardly
+  use it anymore, because the network does the job (step 2). This is for the other languages. It starts to help from the sixth request
   and keeps adapting (74 % right instead of 55 % without it in the corpus; expect less with real voices:
   [Learning your home](Wake-words.md#learning-your-home)).
 

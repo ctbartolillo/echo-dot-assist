@@ -228,6 +228,10 @@ zone](In-Home-Assistant.md#time-and-time-zone).
 
 **Wake word › How it hears you › Learn how the wake word is said here**, on by default. Leave it on.
 
+If you speak English, German, French or Spanish, the Echo hardly uses this anymore: a small neural network finds the end
+of the wake word now, and it works from the first request ([how](Wake-word-end.md#what-the-echo-does-after-the-wake-word)).
+The rest of this section is about the other languages, like Japanese.
+
 The Echo learns from your requests how the wake word sounds in your home: your voices, your room, its microphone.
 It then finds where the word ends more often, from the sixth request on. How much more depends on your home:
 
