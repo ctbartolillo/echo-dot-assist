@@ -121,6 +121,7 @@ Home Assistant icon beside their name there. Among those Home Assistant does not
 | **Wake word in the request** | Voice › Requests | off | [Wake word in the request](Talking-to-your-Echo.md#wake-word-in-the-request) |
 | **End of request heard on the Echo** (experimental): Relaxed, Normal or Aggressive | Voice › Requests | off | [When a request ends](Talking-to-your-Echo.md#when-a-request-ends) |
 | **Language you speak** | Wake word › How it hears you | automatic | [Wake words](Wake-words.md#the-language-you-speak) |
+| **Find the wake word's end with a neural network** | Wake word › How it hears you | on | [Wake words](Wake-words.md#the-neural-network) |
 | **Learn how the wake word is said here** | Wake word › How it hears you | on | [Wake words](Wake-words.md#learning-your-home) |
 | **Timers ring for**: 10 seconds to 10 minutes, or until stopped | Voice › Timers | 1 minute | [Timers](Timers.md) |
 | **Timer sound**: Alexa's timer tone, its alarm tone, a beep, or a sound of your own | Voice › Timers | Alexa timer | [Timers](Timers.md) |

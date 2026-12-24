@@ -50,6 +50,9 @@ For each 10 ms from 0.6 s before the detector's spot to 0.5 s after, it gives th
 should start. The Echo takes the 90 ms stretch with the highest total and starts in the middle of it. If that lands
 nowhere near the detector's spot, the Echo uses the old way for that request.
 
+You can also switch the network off on the settings page ([where](wiki/Wake-words.md#the-neural-network)). The Echo then
+uses the old way for every request.
+
 ## The network
 
 | | |

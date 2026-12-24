@@ -15,7 +15,8 @@ by the capture's clock: the log's "request from capture sample" at its boot+ tim
 The German aligner puts its end 70 ms before MFA's for every Pryon's end from 400 ms before the word's to 200 ms after
 it (the English ones, in a German voice, find none near), so the end and the adaptation are checked in German.
 The aligner is checked with the network (wordend.wae) taken away; at the end it is put back: English, German, French and
-Spanish go by it, Japanese by the aligner still."""
+Spanish go by it, Japanese by the aligner still, and with the setting wake_word_network off German by the aligner too,
+from the next wake word on, and by the network again once it is on."""
 import asyncio, glob, os, re, shutil, tempfile, time
 import numpy as np
 from aioesphomeapi import VoiceAssistantEventType as Ev
@@ -28,7 +29,10 @@ PERIOD = 40000                                  # samples: the loop
 WORD = np.fromfile(os.path.join(ROOT, "testdata", "alexa_omnivoice.raw"), "<i2"); WORD_END = len(WORD)
 
 
-def capture(path): np.concatenate([WORD, np.zeros(PERIOD - WORD_END, "<i2")]).tofile(path)
+def capture(path):
+    """one sample short of PERIOD: audio_file.c fills the last block up, but after a whole one it plays 50 ms of silence
+    more, and the word would come 50 ms later each loop"""
+    np.concatenate([WORD, np.zeros(PERIOD - 1 - WORD_END, "<i2")]).tofile(path)
 
 
 def wake_after_word(e):
@@ -127,6 +131,12 @@ async def main(e):
         lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
         check(re.search(r"the word ends [-+]\d+ ms from Pryon's end \(the network in \d+ ms\)", lines) and secs is not None
               and (n or re.search(r"the word's end found by \S*/wordend\.wae", lines)), f"{lang}: the end by the network: {re.findall(r'wake: the .*', lines)}")
+    zone(e, "Europe/Berlin")                                    # the switch: German, whose aligner finds this voice's end
+    for on, how in (("off", "aligned"), ("on", "the network")):
+        e.page.set(speech_language="de", wake_word_network=on)
+        lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
+        check(re.search(rf"the word ends [-+]\d+ ms from Pryon's end \({how} in \d+ ms\)", lines) and secs is not None,
+              f"wake_word_network {on}: the end {how}: {re.findall(r'wake: the .*', lines)}")
 
 
 if __name__ == "__main__":

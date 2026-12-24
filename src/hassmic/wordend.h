@@ -5,7 +5,8 @@
  * is the chance that the command starts there.  The answer is the middle of the 90 ms with the most of it.
  *
  * The file is wordend.wae beside the aligners (its licence: wakealign/README.md), used for English, German, French and
- * Spanish (main.c align_ahead).  Another language, or no file: the aligner (wakealign.h) as before.  How it was made and
+ * Spanish (main.c align_ahead) unless the setting wake_word_network is off.  Then, in another language, or without the
+ * file: the aligner (wakealign.h) as before.  How it was made and
  * tested: docs/wake-word-network.md. */
 #ifndef WORDEND_H
 #define WORDEND_H

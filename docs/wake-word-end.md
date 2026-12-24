@@ -10,7 +10,8 @@ requests of two cloned voices, the release's rule, rejected approaches): `PLAN.m
 end.
 
 > Since 2026-12-24 a small network does this in English, German, French and Spanish (`src/hassmic/wordend.c`,
-> `wakealign/wordend.wae`), and the aligner is for the other languages and for when the network's answer is way off. The
+> `wakealign/wordend.wae`), and the aligner is for the other languages and for when the network's answer is way off
+> or it's switched off (setting `wake_word_network`). The
 > tables below are all the aligner's. For the network see [How the wake word network was made
 > and tested](wake-word-network.md).
 

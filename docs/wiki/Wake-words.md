@@ -191,7 +191,7 @@ the English "Alexa" were found in 48 of 75 tests with German sounds, and in 23 w
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/settings/card-wake--how-it-hears-you-dark.png">
-  <img alt="The How it hears you card on the Wake word page: Language you speak set to Automatic, with a line under it saying what Automatic found, and the switch Learn how the wake word is said here, on." src="img/settings/card-wake--how-it-hears-you-light.png">
+  <img alt="The How it hears you card on the Wake word page: Language you speak set to Automatic, with a line under it saying what Automatic found, and the switches Find the wake word's end with a neural network and Learn how the wake word is said here, both on." src="img/settings/card-wake--how-it-hears-you-light.png">
 </picture>
 
 **Which languages have sounds:** German, English (US, UK, Canada, Australia, India), French, Spanish (Spain and Latin
@@ -224,13 +224,25 @@ without a location, from your Wi-Fi router; with neither, only a time zone set o
 under the setting says what Automatic found and from what. More: [Time and time
 zone](In-Home-Assistant.md#time-and-time-zone).
 
+## The neural network
+
+**Wake word › How it hears you › Find the wake word's end with a neural network**, on by default.
+
+If you speak English, German, French or Spanish, a small neural network finds where the wake word ends and your command
+starts. If your first word gets cut off, or a piece of the wake word ends up in your requests, try switching it off. The
+Echo then goes back to the old way, lining up the sounds of the wake word, from the next wake word on. You don't have to
+restart anything. For other languages, like Japanese, the switch does nothing: they always use the old way.
+
+If off works better for you, I'd like to know. [Before you open an
+issue](Wake-word-end.md#before-you-open-an-issue) says what to send.
+
 ## Learning your home
 
 **Wake word › How it hears you › Learn how the wake word is said here**, on by default. Leave it on.
 
-If you speak English, German, French or Spanish, the Echo hardly uses this anymore: a small neural network finds the end
-of the wake word now, and it works from the first request ([how](Wake-word-end.md#what-the-echo-does-after-the-wake-word)).
-The rest of this section is about the other languages, like Japanese.
+If you speak English, German, French or Spanish, the Echo hardly uses this while [the neural network](#the-neural-network) is
+on: that finds the end of the wake word now, and it works from the first request ([how](Wake-word-end.md#what-the-echo-does-after-the-wake-word)).
+The rest of this section is about the other languages, like Japanese, and about any language with the network off.
 
 The Echo learns from your requests how the wake word sounds in your home: your voices, your room, its microphone.
 It then finds where the word ends more often, from the sixth request on. How much more depends on your home:

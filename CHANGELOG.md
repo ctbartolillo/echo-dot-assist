@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-24 — A switch for the wake word network
+
+- **You can switch off the neural network that finds the end of the wake word**: **Wake word › How it hears you › Find the
+  wake word's end with a neural network**, on by default. If your requests lose their first word or start with a piece
+  of the wake word, switch it off and see if that helps. The Echo then uses the old way from the next wake word on.
+
 ## 2026-12-24 — One-word commands end sooner
 
 - **One-word requests like "pause" or "play" end by themselves now, if you have "End of request heard on the Echo"

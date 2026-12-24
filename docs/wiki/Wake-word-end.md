@@ -39,8 +39,8 @@ about it.
    **If you speak English, German, French or Spanish**, a small neural network takes it from there. It looks at a picture
    of the sound (a spectrogram) and finds where the wake word stops and the command starts. It's the same one for every
    voice and wake word, so it doesn't need to learn anything from you.
-   [How it was made and tested](../wake-word-network.md).
-   **In other languages, like Japanese**, or if the network's answer is nowhere near "heard", the Echo lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
+   [How it was made and tested](../wake-word-network.md). You can [switch it off](Wake-words.md#the-neural-network).
+   **In other languages, like Japanese**, with the network switched off, or if the network's answer is nowhere near "heard", the Echo lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
    Aligner does (its pretrained models, cut down to the wake words). The sounds are those of the language you speak
    (**Wake word › How it hears you › Language you speak** on the settings page), which need not be the wake word's. It also learns your voices
    and your room from every request, and uses that from the sixth on ("Learn how the wake word is said here").
@@ -217,6 +217,7 @@ reaches speech-to-text" and "the first word is cut". **An issue that reports onl
 here.** Please open one if you have:
 
 - **a new idea** how to find the end better, one not listed below; or
+- **a case that gets better with the neural network [switched off](Wake-words.md#the-neural-network)**; or
 - **a case far outside the numbers above**: the wrong start on most requests, with a pause after the wake word, and
   with "Language you speak" and "Learn how the wake word is said here" set as above.
 
@@ -225,6 +226,7 @@ For such a report, send:
 - the `wake:` lines of the log for each request ([Reading the log](Reading-the-log.md)), with the time you spoke;
 - Home Assistant's debug recordings of the same requests: add `debug_recording_dir` to Home Assistant's
   configuration (below) and restart it; the file `01_stt-*.wav` of each request is what reached speech-to-text;
+- whether it also happens with "Find the wake word's end with a neural network" off;
 - the wake word, the model (built in, or downloaded from Amazon and for which language), "Language you speak", and
   whether you paused.
 

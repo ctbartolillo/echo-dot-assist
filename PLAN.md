@@ -823,6 +823,7 @@ Run in this order. Each step says what it proves.
       The corpus eval (docs/wake-word-end.md) can't judge English anymore, the network trained on those clips.
       Echo 2 (radar): 18-67 ms a request, 21 in the median. 0.7 MB more in the bundle and on the system partition (3.1 MB
       with the aligners; sysinstall.sh leaves all of them out if there's no room).
+      Setting `wake_word_network` (on): off, the aligner does it as before, from the next wake word on (2026-12-24).
       Tested with real people: 213 of the English clips; the other 161 and all 2720 German, French and Spanish ones are
       computer generated voices.
       Weak: commands said in one breath (above); the real people nearly all paused. German leaves a little more of the wake word in than before (10.0 -> 11.4 %).
