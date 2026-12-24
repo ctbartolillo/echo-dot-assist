@@ -9,7 +9,7 @@
  * the gain's talker level from before).  10 ms frames within the mode's margin of it are the talker (relaxed 12 dB,
  * normal 9, aggressive 6), unless Amazon's front end is sure there is no speech in them (afemeta.h: its DNN VAD 0,
  * where the stream carries it): a kettle, the dishes or a door as loud as the voice do not count.  Once the talker has spoken for
- * 300 ms, a pause without such a frame (1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
+ * 150 ms, a pause without such a frame (1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
  * what it has).  Quieter voices then neither keep it open nor follow the command into speech-to-text.  Home
  * Assistant's VAD stays on: the Echo can only end a request sooner, never later.  Our own sounds (the wake sound
  * after the echo canceller is as loud as a quiet talker) stop the clock: they count as neither.

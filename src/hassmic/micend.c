@@ -11,7 +11,7 @@
 #include <math.h>
 
 #define FRAME 160
-#define SPEECH_MIN 30                   /* frames: the talker heard for 300 ms before anything ends */
+#define SPEECH_MIN 15                   /* frames: the talker heard for 150 ms before anything ends ("pause" alone counts 200-300) */
 
 const char *const micend_names[MICEND_MODES] = { "off", "relaxed", "normal", "aggressive" };
 static const float margin[MICEND_MODES] = { 0, 12, 9, 6 };

@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-24 — One-word commands end sooner
+
+- **One-word requests like "pause" or "play" end by themselves now, if you have "End of request heard on the Echo"
+  on.** The Echo has to hear a bit of speech from you before it starts watching for you to stop talking. That was 0.3
+  seconds, and any "Alexa" still in front of your command counted toward it. Now that the wake word is cut off cleanly
+  more often, a quick "pause" can be too short on its own. I ran into this on my own Echo: it didn't count my "pause" as
+  speech, so it kept listening until Home Assistant ended the request. Now 0.15 seconds is enough.
+
 ## 2026-12-24 — Fewer cut-off first words in English, German, French and Spanish
 
 - **The Echo is a lot better at telling where the wake word ends and your command starts** (issues #72, #79), so it's

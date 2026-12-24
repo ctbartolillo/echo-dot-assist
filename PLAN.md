@@ -1660,7 +1660,8 @@ Run in this order. Each step says what it proves.
       the command were brought up to speech level at 12 dB/s (`tests/fake_ha_end.py`, off: others 20 dB under in the
       room, 12 dB under in what HA got).
       Now, on: the talker = whoever said the wake word, its level the keyword's rms (button/follow-up: the gain's talker
-      level). 10 ms frames within 12/9/6 dB of it (relaxed/normal/aggressive) are the talker; after 300 ms of them, a
+      level). 10 ms frames within 12/9/6 dB of it (relaxed/normal/aggressive) are the talker; after 150 ms of them (300
+      until 2026-12-24, but "pause" only has 200-300 ms that's loud enough, so it never ended here), a
       pause of 1.25/0.7/0.45 s (HA's own "Finished speaking detection" values) ends the run on the Echo. Frames under the
       margin do not feed the gain either (`micgain` `talker_min_db`). Voiced frames peak ~5 dB over their rms, so others
       are left out from ~17/14/11 dB under; a command 6 dB quieter than its keyword still counts. Our own sounds stop the
