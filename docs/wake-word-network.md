@@ -59,15 +59,15 @@ uses the old way for every request.
 |---|---|
 | Layers | 5 convolutions, 5 columns wide, spaced 1, 2, 4, 8 and 16 apart, each one added to the one before |
 | How much it sees around each spot | about 1.2 s |
-| Size | 72 units a layer, about 134,000 trained numbers |
-| File | `wakealign/wordend.wae`, 0.7 MB. The firmware works in blocks of 16, so 72 is padded to 80 with zeros |
+| Size | 80 units a layer, about 165,000 trained numbers |
+| File | `wakealign/wordend.wae`, 0.66 MB (80 units fits the firmware's blocks of 16 natively, with no padding) |
 | Speed on an Echo 2 | 18 to 67 ms a request, 21 ms is typical |
 
 The code is `src/hassmic/wordend.c`. `tools/wakealign/wordend.py` has the same thing in Python and the file format.
 
 ## What it learned from
 
-19,688 short clips of a person or a computer voice saying a wake word, nearly always with a command after it. These are
+19,766 short clips of a person or a computer voice saying a wake word, nearly always with a command after it. These are
 the clips used for training. The ones used for testing are further down.
 
 | Where the clips came from | Voices | Language | Clips |
@@ -79,6 +79,7 @@ the clips used for training. The ones used for testing are further down.
 | Made with OmniVoice, another text to speech program | computer | German 2,599, French 2,139, Spanish 2,630 | 7,368 |
 | Made with Piper, another text to speech program | computer | German 165, French 92, Spanish 698 | 955 |
 | Speech-MASSIVE, a public set of voice assistant commands | real | German 53, French 54 | 107 |
+| My own Echo recordings from home (labelled by hand) | real | English | 78 |
 
 The wake words are Alexa, Hey Alexa, Amazon, Computer, Echo, Ziggy, Hey Jarvis, Hey Mycroft and Okay Nabu.
 
@@ -92,7 +93,9 @@ Some things worth knowing about them:
   short gap.
 - **This project also came with German, French and Spanish test clips. I never trained on those**, so I could use them
   for testing.
-- **I didn't use my own voice recordings for training**, only for testing.
+- **I included 78 of my own Echo recordings in training** (16 augmented versions of each with small time shifts, volume
+  changes, speed changes and room hiss, making up about 5 % of each training batch). I held out 5 of the hardest
+  recordings that the previous model got wrong so I could still test on clips it had never heard.
 
 The licences are in [`wakealign/README.md`](../wakealign/README.md). Some are non-commercial, so the network is too.
 
@@ -102,8 +105,9 @@ Clean recordings don't sound like an Echo across the kitchen. So I used each cli
 rooms that somebody measured, 5 with simulated rooms and 1 with no room. The rooms and noises are from
 [OpenSLR 28](https://www.openslr.org/28/), a free collection.
 
-- Each version got a random loudness, from very quiet to normal (-46 to -26 dB below full scale).
-- All of them got some hiss, 18 to 40 dB under the voice.
+- Each version got a random loudness, from very quiet to normal (-46 to -26 dB below full scale), plus 3 extra
+  quiet and soft-voiced versions per clip (-66 to -48 dB below full scale, with realistic room hiss down to -78 dB).
+- All of them got some hiss, 18 to 40 dB under the voice (down to 6 dB under on the quiet versions).
 - 45 % got a recorded noise too, usually about 12 dB under the voice.
 - 20 % got four other people talking in the background, usually about 14 dB under the voice.
 
@@ -124,14 +128,15 @@ tool were more than 40 ms apart.
 
 | | |
 |---|---|
-| Steps | 15,000, with 64 clips in each |
-| Learning rate | up to 0.002 over the first 200 steps, then straight down to 0.00001 |
+| Steps | 20,000, with 64 clips in each (weights averaged over the last 35 % of training) |
+| Learning rate | up to 0.002 over the first 200 steps, then cosine decay down to 0.00001 |
 | Optimizer | Adam (0.9, 0.999) with weight decay 0.001, gradients capped at 1 |
 | Dropout | 0.2 |
 | Hidden on purpose | 2 random strips of time (up to 120 ms) and 2 of pitch (up to 6 of the 40 bands) in each clip, so it can't lean on one detail |
-| What counts as right | anywhere from the end of the wake word to the start of the command |
-| What a miss costs | grows until it's 40 ms off. Cutting into the command costs 5 times as much as leaving some wake word in |
-| Time | about 11 minutes for six networks at once, on a laptop RTX 4070 |
+| Timing jitter | Amazon's reported end time is shifted randomly by up to ±40 ms during training |
+| What counts as right | anywhere from the end of the wake word to the start of the command, with a gentle pull toward the middle of a pause |
+| What a miss costs | grows out to 160 ms off (not capped at 40 ms). Cutting into the command costs 5 times as much as leaving some wake word in |
+| Time | about 13 minutes for three networks at once, on a laptop RTX 4070 |
 
 I went with 5 times because a leftover "-xa" is annoying, but a command missing its first word is worse.
 
@@ -147,7 +152,12 @@ I trained three copies of each design, with different random starts, to see how 
    and more English. Wider was the clear winner. Hiding strips helped on real recordings, so I kept that too.
 4. Then I tried stricter ideas of what counts as right, with cutting into the command costing 2 to 5 times as much. Only
    counting the exact end of the wake word left a lot more of it in. Counting anything from the end of the wake word to
-   the start of the command, with no slack and at 5 times the cost, cut into commands the least. That's the one here.
+   the start of the command, with no slack and at 5 times the cost, cut into commands the least.
+5. Finally, I added quiet and soft-voiced training copies, let the miss penalty keep growing out to 160 ms, moved to 80
+   units natively with weight averaging, and mixed in 78 of my own Echo recordings at about 5 % of each batch. On the 5
+   hardest unseen Echo recordings that the previous network missed, this fixed 2 of 5 on every seed (including a very
+   quiet -69 dB clip and a tight one-breath clip) while cutting English one-breath clipping down to 0.6 % and keeping
+   French, Spanish and quiet multilingual scores level or slightly better. That's the one here.
 
 ## How I tested it
 
@@ -257,8 +267,10 @@ which use the old way. It doesn't check how good the answers are, that's what th
 - Sometimes Amazon's detector goes off well before the word is over. When the word ended more than 300 ms after that,
   the network left some of it in more often: right 81 % of the time in English and 50 % in the other three. That's
   only 7 English clips and a handful of others, so it's a rough number. It didn't cut into any commands there.
-- I didn't use my own voice recordings for training, but they were part of how I picked the best model to keep. So were
-  the test clips, so real life could be a little worse than the tables.
+- I included 78 of my own Echo recordings in training (at about 5 % of each batch), so real-world performance on other
+  homes and other voices could be a bit lower than on my own Echos, though kept-out English, French and Spanish tests
+  stayed within ~1 % of the non-personal model (German kept-out dipped from 76 % to about 73 %, with severe >100 ms
+  leftovers dropping from 6.6 % to 3.9 %).
 - The English test clips that came with this project can't be used to test the network, because it trained on them.
 
 ## AI use
