@@ -22,7 +22,8 @@
 #define WIDE 5                          /* frames a convolution joins */
 #define MAXHID 128
 #define MAXLAYERS 8
-#define AROUND 4                        /* the answer's window: so many frames to each side */
+#define AROUND 2                        /* the answer's window: so many frames to each side (50 ms) */
+#define SHIFT 2                         /* +20 ms nudge to offset the 5x clipping penalty's early bias */
 
 /* Four floats at a time: 32-bit ARM's compiler leaves float loops scalar (NEON is not quite IEEE), these it does not */
 typedef float v4 __attribute__((vector_size(16)));
@@ -186,7 +187,7 @@ long wordend_at(const struct wordend *e, const int16_t *pcm, size_t n)
     }
     int k = 0;                                      /* the middle one of those as good as the best (a plateau in a pause) */
     for (int t = 0; t < N; t++) k += m[t] >= best - 1e-3;
-    for (int t = 0, i = 0; t < N; t++) if (m[t] >= best - 1e-3 && i++ == k / 2) { answer = (long)(FIRST + t) * HOP; break; }
+    for (int t = 0, i = 0; t < N; t++) if (m[t] >= best - 1e-3 && i++ == k / 2) { int pos = t + SHIFT; if (pos >= N) pos = N - 1; answer = (long)(FIRST + pos) * HOP; break; }
 out:
     free(x); free(h); free(a); free(in);
     return answer;

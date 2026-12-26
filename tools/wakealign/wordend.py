@@ -55,8 +55,8 @@ def chances(net, steps, pcm):
 def answer(net, steps, pcm):
     """the sample of the window where the command starts"""
     p = chances(net, steps, pcm); c = np.concatenate([[0], np.cumsum(p)]); n = len(p); t = np.arange(n)
-    m = c[np.minimum(t + 5, n)] - c[np.maximum(t - 4, 0)]; k = np.flatnonzero(m >= m.max() - 1e-3)
-    return (int(k[len(k) // 2]) + FIRST) * HOP
+    m = c[np.minimum(t + 3, n)] - c[np.maximum(t - 2, 0)]; k = np.flatnonzero(m >= m.max() - 1e-3)
+    return (min(int(k[len(k) // 2]) + 2, n - 1) + FIRST) * HOP
 
 
 if __name__ == "__main__":

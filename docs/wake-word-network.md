@@ -47,8 +47,9 @@ the word, but it's often a bit off about when the word ended. The network takes 
 That's it. It isn't told the language or the wake word, and it doesn't learn your voice. One file does all of it.
 
 For each 10 ms from 0.6 s before the detector's spot to 0.5 s after, it gives the chance that this is where the command
-should start. The Echo takes the 90 ms stretch with the highest total and starts in the middle of it. If that lands
-nowhere near the detector's spot, the Echo uses the old way for that request.
+should start. The Echo takes the 50 ms stretch with the highest total, starts 20 ms past the middle of it (to offset
+the 5x clipping penalty's slight early lean), and falls back to the old way if that lands nowhere near the detector's
+spot.
 
 You can also switch the network off on the settings page ([where](wiki/Wake-words.md#the-neural-network)). The Echo then
 uses the old way for every request.
