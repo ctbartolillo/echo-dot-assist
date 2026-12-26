@@ -228,10 +228,11 @@ zone](In-Home-Assistant.md#time-and-time-zone).
 
 **Wake word › How it hears you › Find the wake word's end with a neural network**, on by default.
 
-If you speak English, German, French or Spanish, a small neural network finds where the wake word ends and your command
-starts. If your first word gets cut off, or a piece of the wake word ends up in your requests, try switching it off. The
-Echo then goes back to the old way, lining up the sounds of the wake word, from the next wake word on. You don't have to
-restart anything. For other languages, like Japanese, the switch does nothing: they always use the old way.
+A small neural network finds where the wake word ends and your command starts. It was trained on English, German,
+French and Spanish, and runs for every language by default (it also works on Japanese, though it wasn't trained on it
+so your mileage may vary). If your first word gets cut off, or a piece of the wake word ends up in your requests, try
+switching it off. The Echo then goes back to the old way, lining up the sounds of the wake word, from the next wake
+word on. You don't have to restart anything.
 
 If off works better for you, I'd like to know. [Before you open an
 issue](Wake-word-end.md#before-you-open-an-issue) says what to send.
@@ -240,9 +241,9 @@ issue](Wake-word-end.md#before-you-open-an-issue) says what to send.
 
 **Wake word › How it hears you › Learn how the wake word is said here**, on by default. Leave it on.
 
-If you speak English, German, French or Spanish, the Echo hardly uses this while [the neural network](#the-neural-network) is
-on: that finds the end of the wake word now, and it works from the first request ([how](Wake-word-end.md#what-the-echo-does-after-the-wake-word)).
-The rest of this section is about the other languages, like Japanese, and about any language with the network off.
+The Echo hardly uses this while [the neural network](#the-neural-network) is on: that finds the end of the wake word
+now, and it works from the first request ([how](Wake-word-end.md#what-the-echo-does-after-the-wake-word)).
+The rest of this section is about when the network is switched off (or falls back to the old way).
 
 The Echo learns from your requests how the wake word sounds in your home: your voices, your room, its microphone.
 It then finds where the word ends more often, from the sixth request on. How much more depends on your home:

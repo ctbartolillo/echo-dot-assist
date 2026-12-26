@@ -2796,14 +2796,10 @@ static void align_ahead(void)                       /* capture thread, before it
     uint64_t from = end > WAKEALIGN_BEFORE ? end - WAKEALIGN_BEFORE : 0, stop = end + WAKEALIGN_AFTER;
     if (ring_n > RING_SAMPLES && from < ring_n - RING_SAMPLES) from = ring_n - RING_SAMPLES;
     for (uint64_t i = from; i < stop; i++) job.win[i - from] = ring[i % RING_SAMPLES];
-    /* the word end network beside it, if it was trained on that language (alexa-en-US.wa: en); the others, Japanese for
-     * one, keep the aligner, as all do with the setting wake_word_network off */
-    const char *file = align_file[slot], *base = strrchr(file, '/'), *lang = strrchr(file, '-');
+    /* the word end network beside it, for any language unless wake_word_network is off */
+    const char *file = align_file[slot], *base = strrchr(file, '/');
     base = base ? base + 1 : file; job.net[0] = 0;
-    for (lang = lang && lang > base ? lang - 1 : base; lang > base && *lang != '-'; lang--) ;
-    static const char trained[][4] = { "en-", "de-", "fr-", "es-" };
-    for (size_t i = 0; settings_on("wake_word_network") && lang > base && i < sizeof trained / sizeof *trained; i++)
-        if (!strncmp(lang + 1, trained[i], 3)) snprintf(job.net, sizeof job.net, "%.*swordend.wae", (int)(base - file), file);
+    if (settings_on("wake_word_network")) snprintf(job.net, sizeof job.net, "%.*swordend.wae", (int)(base - file), file);
     job.wa = wake_align[slot]; job.n = (size_t)(stop - from); job.from = from; job.end = end; job.stop = stop;
     job.adapt = settings_on("wake_word_adaptation");
     pthread_t t;

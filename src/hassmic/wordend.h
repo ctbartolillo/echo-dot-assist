@@ -2,12 +2,11 @@
  * needs no aligner, no list of sounds and no model of the word: one file covers every wake word in every language it was
  * trained on.  The picture is 40 mel bands by 10 ms, the only other input is where Pryon said the word ended; five
  * layers of convolutions see 1.2 s around each frame, and the softmax over the frames from 600 ms before Pryon's end on
- * is the chance that the command starts there.  The answer is the middle of the 90 ms with the most of it.
+ * is the chance that the command starts there.  The answer is 20 ms past the middle of the 50 ms with the most of it.
  *
- * The file is wordend.wae beside the aligners (its licence: wakealign/README.md), used for English, German, French and
- * Spanish (main.c align_ahead) unless the setting wake_word_network is off.  Then, in another language, or without the
- * file: the aligner (wakealign.h) as before.  How it was made and
- * tested: docs/wake-word-network.md. */
+ * The file is wordend.wae beside the aligners (its licence: wakealign/README.md), used for every language (main.c
+ * align_ahead) unless the setting wake_word_network is off.  Then, or without the file: the aligner (wakealign.h) as
+ * before.  How it was made and tested: docs/wake-word-network.md. */
 #ifndef WORDEND_H
 #define WORDEND_H
 #include <stddef.h>

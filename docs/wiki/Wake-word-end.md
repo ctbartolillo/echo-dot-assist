@@ -36,11 +36,12 @@ about it.
    reportedly says it about a third of a second early ([issue #139](https://github.com/Gamer92000/echo-dot-assist/issues/139),
    being measured).
 2. **The Echo looks for the real end.** It keeps the last seconds of audio and waits half a second after "heard".
-   **If you speak English, German, French or Spanish**, a small neural network takes it from there. It looks at a picture
+   By default, a small neural network takes it from there for every language (it was trained on English, German, French
+   and Spanish; it also works on Japanese, though your mileage may vary). It looks at a picture
    of the sound (a spectrogram) and finds where the wake word stops and the command starts. It's the same one for every
    voice and wake word, so it doesn't need to learn anything from you.
    [How it was made and tested](../wake-word-network.md). You can [switch it off](Wake-words.md#the-neural-network).
-   **In other languages, like Japanese**, with the network switched off, or if the network's answer is nowhere near "heard", the Echo lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
+   **With the network switched off**, or if the network's answer is nowhere near "heard", the Echo lines up the sounds of the word ("a-l-e-k-s-a") with what the microphone picked up, the way the Montreal Forced
    Aligner does (its pretrained models, cut down to the wake words). The sounds are those of the language you speak
    (**Wake word › How it hears you › Language you speak** on the settings page), which need not be the wake word's. It also learns your voices
    and your room from every request, and uses that from the sixth on ("Learn how the wake word is said here").
@@ -90,8 +91,9 @@ is mostly by a little: in 12 % of all requests it cuts 40 to 100 ms off the firs
 said in one breath), in 5 % it leaves 100 ms or more of the wake word in (one syllable, "-xa"), and in 1.5 % it cuts
 more than 200 ms (a short word like "an" or "aus").
 
-**That table is the old way**, a statistical model that lines up the sounds. Japanese still uses it. The neural network
-does better. This is how often each one found the right spot, on the same test clips:
+**That table is the old way**, a statistical model that lines up the sounds. The neural network
+does better (it runs for every language now unless you switch it off, though it wasn't trained on Japanese so your
+mileage may vary there). This is how often each one found the right spot, on the same test clips:
 
 | Language | Voices in the test | Old statistical model | New neural network |
 |---|---|---|---|

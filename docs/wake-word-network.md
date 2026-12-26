@@ -9,8 +9,10 @@ This page compares two ways of doing that:
 - **The old way: a statistical model.** This is what the project has used so far. It knows which sounds "Alexa" is made
   of and lines them up with what the microphone heard. It comes from a free tool called the Montreal Forced Aligner, so
   other pages here call it "the aligner".
-- **The new way: a small neural network.** I trained it on thousands of examples to spot where the wake word ends. The
-  Echo uses it now if you speak English, German, French or Spanish. Other languages, like Japanese, still use the old way.
+- **The new way: a small neural network.** I trained it on thousands of examples in English, German, French and Spanish
+  to spot where the wake word ends. The Echo uses it for every language by default — it also works on Japanese
+  (8 of 10 right vs 5 of 10 for the old aligner on a small test), though it wasn't trained on Japanese so your mileage
+  may vary. You can switch it off on the settings page to go back to the old way.
 
 Here's how I built it, what it learned from and how I tested it. The other pages about this:
 [The start of a request after the wake word](wiki/Wake-word-end.md) explains it for users, and
@@ -256,8 +258,9 @@ So it isn't just remembering the words. I didn't repeat this with the final vers
 ### On a real Echo
 
 It's running on my Echo 2 at home, in English. The code on the Echo gives the same answers as the Python version I
-trained, and `make unit-wordend` checks that. `tests/fake_ha_wakealign.py` checks which languages use the network and
-which use the old way. It doesn't check how good the answers are, that's what the tests above are for.
+trained, and `make unit-wordend` checks that. `tests/fake_ha_wakealign.py` checks that the network runs for every
+language (and falls back to the old way when switched off). It doesn't check how good the answers are, that's what the
+tests above are for.
 
 ## What I don't know yet
 

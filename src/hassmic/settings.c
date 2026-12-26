@@ -253,7 +253,7 @@ static const struct setting table[NSET] = {
     /* which language's aligner finds the wake word's end (wakealign.h, main.c align_resolve): the speakers', not the wake
      * word model's (German voices saying the English "Alexa": 48 of 75 right with German aligners, 23 with English) */
     [SPEECH_LANG] = { "speech_language", "Language you speak", "Wake word", NULL, S_CHOICE, 0, 0, 1, 0 },
-    /* the word end network (wordend.h, main.c align_ahead); off, or a language it was not trained on: the aligner */
+    /* the word end network (wordend.h, main.c align_ahead); off: the aligner */
     [WAKE_NET]    = { "wake_word_network", "Find the wake word's end with a neural network", "Wake word", NULL, S_BOOL, 0, 1, 1, 0 },
     /* the aligner's speaker adaptation (wakealign.h, main.c align_thread): learnt from this home's requests */
     [WAKE_ADAPT]  = { "wake_word_adaptation", "Learn how the wake word is said here", "Wake word", NULL, S_BOOL, 0, 1, 1, 0 },

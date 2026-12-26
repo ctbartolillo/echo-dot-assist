@@ -121,22 +121,19 @@ async def main(e):
     check(use and int(use[1]) >= 5 and len(saved) == 1 and os.path.getsize(saved[0]) > 500000,
           f"speaker adaptation in use from the 5th request it learnt from ({use and use[0]}), saved: {[os.path.basename(f) for f in saved]}")
 
-    # the network back: not for Japanese, which it was not trained on; the four languages it was, each by it.  Japanese
-    # first: a file once missing is not looked for again until a word goes without the network (main.c end_net)
-    os.rename(NET + ".off", NET); zone(e, "Asia/Tokyo"); e.page.set(speech_language="ja")
-    lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
-    check(re.search(r"aligned by \S*/alexa-ja-JP\.wa", lines) and "the network" not in lines, f"Japanese: by the aligner: {re.findall(r'wake: .*', lines)}")
-    for n, (z, lang) in enumerate((("Canada/Eastern", "en"), ("Europe/Berlin", "de"), ("Europe/Paris", "fr"), ("Europe/Madrid", "es"))):
-        zone(e, z); e.page.set(speech_language=lang)
-        lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
-        check(re.search(r"the word ends [-+]\d+ ms from Pryon's end \(the network in \d+ ms\)", lines) and secs is not None
-              and (n or re.search(r"the word's end found by \S*/wordend\.wae", lines)), f"{lang}: the end by the network: {re.findall(r'wake: the .*', lines)}")
-    zone(e, "Europe/Berlin")                                    # the switch: German, whose aligner finds this voice's end
+    # the network back: switch it off once first so main.c end_net forgets the earlier missing file, then on for every
+    # language including Japanese
+    os.rename(NET + ".off", NET); zone(e, "Europe/Berlin")
     for on, how in (("off", "aligned"), ("on", "the network")):
         e.page.set(speech_language="de", wake_word_network=on)
         lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
         check(re.search(rf"the word ends [-+]\d+ ms from Pryon's end \({how} in \d+ ms\)", lines) and secs is not None,
               f"wake_word_network {on}: the end {how}: {re.findall(r'wake: the .*', lines)}")
+    for n, (z, lang) in enumerate((("Canada/Eastern", "en"), ("Europe/Berlin", "de"), ("Europe/Paris", "fr"), ("Europe/Madrid", "es"), ("Asia/Tokyo", "ja"))):
+        zone(e, z); e.page.set(speech_language=lang)
+        lines, secs = await request(e, ha, r"the word ends|by the level|tail left out")
+        check(re.search(r"the word ends [-+]\d+ ms from Pryon's end \(the network in \d+ ms\)", lines) and secs is not None,
+              f"{lang}: the end by the network: {re.findall(r'wake: the .*', lines)}")
 
 
 if __name__ == "__main__":
