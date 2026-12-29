@@ -843,7 +843,7 @@ Run in this order. Each step says what it proves.
       aligner may put it (align_near, 400 ms) tried and dropped: 100 ms took en-US Alexa 65.8 -> 69.0 % but all 73.7 ->
       70.8 %.
 - [~] The wake word's end by a network (2026-12-24; one Echo 2 at home in English, the rest on a PC). `wordend.wae`,
-      `wordend.c`, for English, German, French and Spanish; Japanese keeps the aligner. How it was made, the training data,
+      `wordend.c`, for every language (2026-12-26; English, German, French and Spanish at first). How it was made, the training data,
       the settings and all the tests: docs/wake-word-network.md.
       Why: when you say the command in one breath, the aligner is right 64 % of the time (docs/wake-word-end.md).
       Right within 40 ms, aligner (the statistical model) -> neural network: English 81.8 -> 94.7 % (374 clips kept out of training, 2244 tests;
@@ -858,7 +858,14 @@ Run in this order. Each step says what it proves.
       computer generated voices.
       Weak: commands said in one breath (above); the real people nearly all paused. German leaves a little more of the wake word in than before (10.0 -> 11.4 %).
       Open: edge cases (really quiet commands), other Echos and homes, how fast it is on them, German/French/Spanish on
-      a real Echo, and whether a non-commercial file is OK to ship here.
+      a real Echo.
+      Since 2026-12-29 another network, trained again from scratch without the non-commercial speech (SLURP, Speech-MASSIVE,
+      OmniVoice, this corpus): CC BY 4.0, the same size, layout and code. 21,944 public clips (Kokoro, Rochester, Qwen3-TTS)
+      and 78 of the author's own. It never trained on the corpus, so all of it is a fair test now. Right within 40 ms,
+      aligner -> old network -> this one: English 75.9 -> 93.9 (trained on these) -> 91.1 %, German 74.7 -> 87.5 -> 86.2 %,
+      French 75.3 -> 93.9 -> 93.3 %, Spanish 68.9 -> 88.5 -> 90.4 %. Cut by more than 40 ms: 18.4/15.3/14.0/20.9 % ->
+      5.1/5.1/3.7/6.3 % -> 7.1/6.6/4.9/6.3 %. One Echo's own 122 requests neither trained on: 98.4 -> 95.1 % (4 clips; the
+      times read off spectrograms). Japanese, 10 clips: 5 -> 8 -> 10. It cuts in a little more than the old one.
 - [~] Silence ahead of each request (2026-10-29, issue #80, PR #71; PC).
       HA's VAD (assist_pipeline MicroVadSpeexEnhancer, pymicro-vad 1.0.1, HA 2026.10.1) is a new one per run:
       `Process10ms` gives -1 for chunks 0-75 (from zeros: first value at chunk 76), the segmenter takes -1 as 0 and

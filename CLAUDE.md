@@ -500,9 +500,9 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   (en-US for the firmware's "alexa" and microWakeWord's); en-CA, en-AU, fr-CA take en-US's, en-GB's, fr-FR's files (the
   same models); made by `tools/wakealign/build.sh` from MFA's pretrained models, in git as `wakealign/` (2.5 MB; CC BY
   4.0, credited in `wakealign/README.md`); format 3: 16 Gaussians a pdf, float16, a check per GMM) in [Pryon's end - 1.5 s, + 0.5 s],
-  or, in English, German, French and Spanish (`wordend.wae`), by `wordend.c`: a small network on a spectrogram of the same
+  or, in every language (`wordend.wae`, trained on English, German, French and Spanish), by `wordend.c`: a small network on a spectrogram of the same
   window, one for all of them and every wake word; the aligner then runs only when its answer is not near (`align_near`) or
-  the setting `wake_word_network` (on) is off, and with the network's answer the speaker adaptation learns nothing (`tools/wakealign/wordend.py`: numpy reference and file format; CC BY-NC-SA 4.0),
+  the setting `wake_word_network` (on) is off, and with the network's answer the speaker adaptation learns nothing (`tools/wakealign/wordend.py`: numpy reference and file format; CC BY 4.0),
   run in `align_thread` (started by `align_ahead`; never on the capture thread, issue #77; the replay waits for
   `align_done`), taken in [-400 ms, +500 ms] of Pryon's end (it may start before it: Echo, Ziggy, the English models
   fire after the word); a pause after the word: the replay from its middle (the aligned silence's, or

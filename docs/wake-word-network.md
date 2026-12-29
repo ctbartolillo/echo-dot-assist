@@ -11,8 +11,8 @@ This page compares two ways of doing that:
   other pages here call it "the aligner".
 - **The new way: a small neural network.** I trained it on thousands of examples in English, German, French and Spanish
   to spot where the wake word ends. The Echo uses it for every language by default — it also works on Japanese
-  (8 of 10 right vs 5 of 10 for the old aligner on a small test), though it wasn't trained on Japanese so your mileage
-  may vary. You can switch it off on the settings page to go back to the old way.
+  (10 of 10 right vs 5 of 10 for the old aligner on a very small test), though it wasn't trained on Japanese so your
+  mileage may vary. You can switch it off on the settings page to go back to the old way.
 
 Here's how I built it, what it learned from and how I tested it. The other pages about this:
 [The start of a request after the wake word](wiki/Wake-word-end.md) explains it for users, and
@@ -20,21 +20,24 @@ Here's how I built it, what it learned from and how I tested it. The other pages
 
 ## The short version
 
-How often each one found the right spot, give or take 40 ms (0.04 seconds):
+How often each one found the right spot, give or take 40 ms (0.04 seconds), on the test clips that came with this project:
 
-| Language | Voices in the test | Clips | Old statistical model | New neural network |
-|---|---|---|---|---|
-| English | real people | 213 | 89 % | **99.8 %** |
-| English | computer generated | 161 | 72 % | **88 %** |
-| German | computer generated | 1,661 | 75 % | **87 %** |
-| French | computer generated | 570 | 75 % | **95 %** |
-| Spanish | computer generated | 489 | 69 % | **91 %** |
+| Language | Clips | Old statistical model | New neural network |
+|---|---|---|---|
+| English | 1,866 | 76 % | **91 %** |
+| German | 1,661 | 75 % | **86 %** |
+| French | 570 | 75 % | **93 %** |
+| Spanish | 489 | 69 % | **90 %** |
 
-The real people score is probably better than what you'd get at home. The same 7 people are also in the training data. Not
-with these exact recordings, but the network already knew their voices. Almost all of them also paused for a moment after
-the wake word, which makes it easier. If you say it all in one breath, expect more misses: on the English computer clips with no pause, the old model got 62 % and the new one 79 %.
+The network never trained on any of these clips. They're all computer generated voices. On recordings of real people
+speaking English it got about 99 % right, but that's an easier test (see [below](#real-people-speaking-english)).
 
-None of these clips were used to train the network. I could only try it on a real Echo in English.
+If you say the wake word and the command in one breath, expect more misses: 86 % in English, 79 % in German, 90 % in French
+and 86 % in Spanish. I can only try it on a real Echo in English.
+
+This is the second network I put here. The first one could only be used non-commercially, because of some of the speech it
+learned from. I trained this one from scratch without that speech, so it's CC BY 4.0. It does about as well as the first
+one, with a few differences that I list [below](#compared-to-the-first-network).
 
 ## What it looks at
 
@@ -64,43 +67,36 @@ uses the old way for every request.
 | How much it sees around each spot | about 1.2 s |
 | Size | 80 units a layer, about 165,000 trained numbers |
 | File | `wakealign/wordend.wae`, 0.66 MB (80 units fits the firmware's blocks of 16 natively, with no padding) |
-| Speed on an Echo 2 | 18 to 67 ms a request, 21 ms is typical |
+| Speed on an Echo 2 | 18 to 67 ms a request, 21 ms is typical (timed with the first network, which is the same size) |
 
 The code is `src/hassmic/wordend.c`. `tools/wakealign/wordend.py` has the same thing in Python and the file format.
 
 ## What it learned from
 
-19,766 short clips of a person or a computer voice saying a wake word, nearly always with a command after it. These are
-the clips used for training. The ones used for testing are further down.
+22,022 short clips of a person or a computer voice saying a wake word, nearly always with a command after it.
 
 | Where the clips came from | Voices | Language | Clips |
 |---|---|---|---|
 | Made with Kokoro, a free text to speech program (86 voices and blends) | computer | English | 7,473 |
-| The test clips that already came with this project | computer | English | 2,146 |
-| University of Rochester smart speaker recordings (7 people) | real | English | 1,495 |
-| SLURP, a public set of voice assistant commands | real | English | 144 |
-| Made with OmniVoice, another text to speech program | computer | German 2,599, French 2,139, Spanish 2,630 | 7,368 |
-| Made with Piper, another text to speech program | computer | German 165, French 92, Spanish 698 | 955 |
-| Speech-MASSIVE, a public set of voice assistant commands | real | German 53, French 54 | 107 |
-| My own Echo recordings from home (labelled by hand) | real | English | 78 |
+| Made with Qwen3-TTS, another text to speech program (27 voices for each language) | computer | German 3,456, French 3,037, Spanish 3,925, English 2,345 | 12,763 |
+| University of Rochester smart speaker recordings (7 people) | real | English | 1,708 |
+| My own Echo recordings from home | real | English | 78 |
 
 The wake words are Alexa, Hey Alexa, Amazon, Computer, Echo, Ziggy, Hey Jarvis, Hey Mycroft and Okay Nabu.
 
 Some things worth knowing about them:
 
 - **Most of the training clips are computer voices**, about 9 out of 10. There just aren't many free recordings of people
-  talking to a smart speaker.
-- **I checked the German, French and Spanish clips I made** with speech recognition, and only kept the ones where the
-  right words came out and the timing was clear: 7,823 out of 14,051. Most of the Piper clips didn't make it.
-- 1,670 of the German, French and Spanish clips are a wake word and a command said separately and joined together with a
-  short gap.
-- **This project also came with German, French and Spanish test clips. I never trained on those**, so I could use them
-  for testing.
-- **I included 78 of my own Echo recordings in training** (16 augmented versions of each with small time shifts, volume
-  changes, speed changes and room hiss, making up about 5 % of each training batch). I held out 5 of the hardest
-  recordings that the previous model got wrong so I could still test on clips it had never heard.
+  talking to a smart speaker. All the German, French and Spanish ones are.
+- **I checked the Qwen3-TTS clips** with speech recognition, and only kept the ones where the right words came out and the
+  timing was clear: 11,018 out of 12,941.
+- 2,907 of the Qwen3-TTS clips are a wake word and a command said separately and joined together with a short gap.
+- **I never trained on the test clips that came with this project**, in any language, so I could use them for testing.
+- **I included 78 of my own Echo recordings** (16 versions of each with small time shifts, volume changes, speed changes
+  and room hiss, making up about 5 % of each training batch). I marked where the wake word ends by ear in 50 of them. An AI
+  model that can listen to audio (Gemini) marked the other 28. The recordings are private, so I can't share them.
 
-The licences are in [`wakealign/README.md`](../wakealign/README.md). Some are non-commercial, so the network is too.
+The licences are in [`wakealign/README.md`](../wakealign/README.md).
 
 ### Making it sound like a real room
 
@@ -114,8 +110,8 @@ rooms that somebody measured, 5 with simulated rooms and 1 with no room. The roo
 - 45 % got a recorded noise too, usually about 12 dB under the voice.
 - 20 % got four other people talking in the background, usually about 14 dB under the voice.
 
-I kept 7 of the 21 measured rooms, 40 of the 200 simulated ones and 178 of the 888 noises out of training, so I could
-test with rooms and noises it had never heard.
+I kept 7 of the 21 measured rooms, 40 of the 200 simulated ones and 178 of the 888 noises out while I was testing. The
+final network then trained on everything, those rooms included (see [How I tested it](#how-i-tested-it)).
 
 ### Where the right answers came from
 
@@ -156,94 +152,100 @@ I trained three copies of each design, with different random starts, to see how 
 4. Then I tried stricter ideas of what counts as right, with cutting into the command costing 2 to 5 times as much. Only
    counting the exact end of the wake word left a lot more of it in. Counting anything from the end of the wake word to
    the start of the command, with no slack and at 5 times the cost, cut into commands the least.
-5. Finally, I added quiet and soft-voiced training copies, let the miss penalty keep growing out to 160 ms, moved to 80
-   units natively with weight averaging, and mixed in 78 of my own Echo recordings at about 5 % of each batch. On the 5
-   hardest unseen Echo recordings that the previous network missed, this fixed 2 of 5 on every seed (including a very
-   quiet -69 dB clip and a tight one-breath clip) while cutting English one-breath clipping down to 0.6 % and keeping
-   French, Spanish and quiet multilingual scores level or slightly better. That's the one here.
+5. Then I added quiet and soft-voiced training copies, let the miss penalty keep growing out to 160 ms, moved to 80 units
+   with weight averaging, and mixed in 78 of my own Echo recordings at about 5 % of each batch. That fixed 2 of the 5
+   hardest recordings from my Echo that the network before it missed.
+6. Finally, I kept those settings and replaced the training clips, so the licence could be open. Everything that was
+   non-commercial went out, and new clips made with Qwen3-TTS came in. The one here is the copy out of three that did
+   best on this project's English and Spanish test clips. The copies were within 2 % of each other, but it means the
+   scores below look slightly better than they should.
+
+After that I tried 13 more training runs with other settings, like more weight on my own clips or on quiet ones. None of them
+was clearly better.
 
 ## How I tested it
 
-Every test clip went through both the old statistical model and the new neural network, and I counted how often each one
-got it right. "Right" means the request starts no more than 40 ms before the wake word ends and no more than 40 ms after
-the command starts.
+"Right" means the request starts no more than 40 ms before the wake word ends and no more than 40 ms after the command
+starts. The old way can learn the voices in a home over time, and I had that turned on so the comparison is fair. Unless it
+says otherwise, the new one is the exact file that ships here.
 
-The old way can learn the voices in a home over time, and I had that turned on so the comparison is fair. The new one is
-the exact file that ships here.
+### The test clips that came with this project
 
-### English
-
-I used 374 clips that weren't in the training. A bit more than half are real people:
-
-- 213 clips are real people, from the Rochester recordings
-- 161 clips are computer generated voices saying "Amazon" and "Ziggy"
-
-Each clip was tested 6 times, with different rooms and noises the network never heard either. That's 1,278 tests with real
-people and 966 with computer voices:
-
-| Real people | Old statistical model | New neural network |
-|---|---|---|
-| **Right** | 89.0 % | **99.8 %** |
-| Cut more than 40 ms off the command | 0.5 % | 0.0 % |
-| Left more than 40 ms of the wake word in | 10.5 % | 0.2 % |
-
-| Computer generated voices | Old statistical model | New neural network |
-|---|---|---|
-| **Right** | 72.2 % | **87.9 %** |
-| Cut more than 40 ms off the command | 9.1 % | 1.7 % |
-| Left more than 40 ms of the wake word in | 18.7 % | 10.5 % |
-
-The real people score is on the high side, for two reasons:
-
-- **The same 7 people are in the training data.** None of these exact recordings are, but the network had heard the same
-  voices say other commands. That skews the score in its favor. To see how much, I also tested an earlier version on
-  people it had never heard, and it still got 99.3 % (see [below](#wake-words-and-people-it-never-heard)).
-- **Almost all of them paused for a moment after the wake word**, usually about a quarter of a second. Starting anywhere in
-  that pause counts as right, so it's an easy test.
-
-The computer voices are harder, because half of those clips go straight from the wake word into the command:
-
-| Right, computer generated voices | Clips | Old statistical model | New neural network |
-|---|---|---|---|
-| No real pause (under 50 ms) | 81 | 61.7 % | **78.8 %** |
-| Longer pause | 80 | 82.7 % | **97.1 %** |
-
-So if you say it all in one breath, expect it to miss more often. Only 5 of the real people clips had no real pause, so I
-can't say much about real people doing that. The network had also heard 3 of the 4 computer voices say other wake words
-in training.
-
-### German, French and Spanish
-
-These are the 2,720 test clips that came with this project. They're all computer generated voices, no real people. They
-went through Amazon's real wake word detector first, like on an Echo.
+These are 4,586 clips of computer generated voices. They went through Amazon's real wake word detector first, like on an Echo.
+The network never trained on any of them.
 
 | Right | Clips | Old statistical model | New neural network |
 |---|---|---|---|
-| German | 1,661 | 74.7 % | **86.7 %** |
-| French | 570 | 75.3 % | **94.6 %** |
-| Spanish | 489 | 68.9 % | **91.0 %** |
+| English | 1,866 | 75.9 % | **91.1 %** |
+| German | 1,661 | 74.7 % | **86.2 %** |
+| French | 570 | 75.3 % | **93.3 %** |
+| Spanish | 489 | 68.9 % | **90.4 %** |
 
-It also cuts into commands a lot less. More than 40 ms got cut off in 1.9 % of the German tests (15.3 % the old way), 1.9 %
-of the French (14.0 %) and 2.4 % of the Spanish (20.9 %). Those three are the average of the three copies I trained.
-German does leave a bit more of the wake word in than before, 11.4 % instead of 10.0 %. German "Amazon" got the least out
-of it: 71.7 % to 77.4 %.
+The same, but only the clips where the command follows in one breath:
 
-I also did a harder test, where the voices, commands, rooms and noises were all kept out of training. Each clip was
-tested in 6 versions. Most of these are computer voices too, with a few clips of real people:
+| Right, in one breath | Clips | Old statistical model | New neural network |
+|---|---|---|---|
+| English | 1,095 | 63.5 % | **85.8 %** |
+| German | 1,022 | 68.4 % | **79.3 %** |
+| French | 337 | 66.5 % | **89.6 %** |
+| Spanish | 322 | 55.9 % | **85.7 %** |
 
-| Right | Clips | Of those, real people | Old statistical model | New neural network |
+And what went wrong when it wasn't right, over all the clips:
+
+| | Cut more than 40 ms off the command: old | New | Left more than 40 ms of the wake word in: old | New |
 |---|---|---|---|---|
-| German | 43 | 12 | 57.8 % | **76.0 %** |
-| French | 42 | 12 | 55.6 % | **85.3 %** |
-| Spanish | 403 | 14 | 67.7 % | **86.8 %** |
+| English | 18.4 % | **7.1 %** | 5.7 % | **1.8 %** |
+| German | 15.3 % | **6.6 %** | 10.0 % | **7.2 %** |
+| French | 14.0 % | **4.9 %** | 10.7 % | **1.8 %** |
+| Spanish | 20.9 % | **6.3 %** | 10.2 % | **3.3 %** |
 
-German and French are small tests, so don't read too much into the exact numbers. French "Hey Jarvis" is the weak spot:
-only about half right, on just 5 clips.
+### Real people speaking English
+
+The final network trained on all the Rochester recordings, so I can't test it on them. But I also trained the same thing with
+213 of those recordings, some of the Qwen3-TTS voices and some of the rooms and noises left out. That's what these numbers
+are from, as the average of three copies. Each clip was tested 6 times with different rooms and noises.
+
+| Real people (1,278 tests) | Old statistical model | Network, those clips left out |
+|---|---|---|
+| **Right** | 89.0 % | **99.0 %** |
+| Cut more than 40 ms off the command | 0.5 % | 0.1 % |
+| Left more than 40 ms of the wake word in | 10.5 % | 0.9 % |
+
+That score is on the high side, for two reasons:
+
+- **The same 7 people are in the training data**, just not with these recordings.
+- **Almost all of them paused for a moment after the wake word**, usually about a quarter of a second. Starting anywhere in
+  that pause counts as right, so it's an easy test. Only 5 of the 213 clips had no real pause.
+
+On the Qwen3-TTS voices that were left out it got 94.6 % in English, 94.5 % in German, 92.7 % in French and 94.6 % in Spanish
+(1,054 clips, 6 tests each). I didn't run the old way on those.
+
+### Real people speaking German, French and Spanish
+
+I only have 38 clips for this, from Speech-MASSIVE, a public set of voice assistant commands. They were only used for testing
+here. Each was tested 6 times: 76 % right in German, 90 % in French and 83 % in Spanish. When it was wrong in German or
+French, it mostly cut into the command. With 12 to 14 clips in each language, these are rough numbers.
+
+### Compared to the first network
+
+| Right | First network (non-commercial) | This one |
+|---|---|---|
+| English test clips | 93.9 % (it trained on these) | 91.1 % |
+| German test clips | 87.5 % | 86.2 % |
+| French test clips | 93.9 % | 93.3 % |
+| Spanish test clips | 88.5 % | **90.4 %** |
+| Real people, German, French and Spanish | 83.3 % | 83.3 % |
+| 122 requests from my Echos that neither trained on | **98.4 %** | 95.1 % |
+| Japanese, 10 clips | 8 of 10 | **10 of 10** |
+
+So it's about the same, but not better at everything. It cuts into commands a little more often in English, German and French
+(5 to 7 % of the clips instead of 4 to 5 %). The difference on my own requests is 4 clips, all of them my household's, and
+their times were read off pictures of the sound by an AI model instead of by ear, so I see that as a hint and not as proof.
 
 ### Wake words and people it never heard
 
 I wanted to know if it really learned to find the end of a word, or if it just remembered these words. So I trained
-earlier English versions with one wake word left out on purpose, and then tested them on that word:
+early English versions with one wake word left out on purpose, and then tested them on that word:
 
 | Right | Old statistical model | Network that trained on the word | Network that never heard it |
 |---|---|---|---|
@@ -257,25 +259,24 @@ So it isn't just remembering the words. I didn't repeat this with the final vers
 
 ### On a real Echo
 
-It's running on my Echo 2 at home, in English. The code on the Echo gives the same answers as the Python version I
+The first network has been running on my Echos at home, in English. This one is the same size and uses the same code, but I
+only just put it in, so I don't have any real use to report yet. The code gives the same answers as the Python version I
 trained, and `make unit-wordend` checks that. `tests/fake_ha_wakealign.py` checks that the network runs for every
 language (and falls back to the old way when switched off). It doesn't check how good the answers are, that's what the
 tests above are for.
 
 ## What I don't know yet
 
-- I could only test on a real device in English: one Echo 2, in one home. German, French and Spanish were only tested
+- I can only try it on real devices in English, in one home. German, French and Spanish were only tested
   with recordings on a PC, most of them computer generated voices.
-- I'm still testing edge cases, like really quiet commands. Using it for real looks promising so far.
+- I'm still testing edge cases, like really quiet commands.
 - I haven't timed it on the other Echos.
 - Sometimes Amazon's detector goes off well before the word is over. When the word ended more than 300 ms after that,
-  the network left some of it in more often: right 81 % of the time in English and 50 % in the other three. That's
-  only 7 English clips and a handful of others, so it's a rough number. It didn't cut into any commands there.
-- I included 78 of my own Echo recordings in training (at about 5 % of each batch), so real-world performance on other
-  homes and other voices could be a bit lower than on my own Echos, though kept-out English, French and Spanish tests
-  stayed within ~1 % of the non-personal model (German kept-out dipped from 76 % to about 73 %, with severe >100 ms
-  leftovers dropping from 6.6 % to 3.9 %).
-- The English test clips that came with this project can't be used to test the network, because it trained on them.
+  an earlier version left some of it in more often: right 81 % of the time in English and 50 % in the other three. That's
+  only 7 English clips and a handful of others, so it's a rough number. I didn't repeat it with this version.
+- 78 of the training clips are from my own Echos, so other homes and other voices could do a bit worse than mine.
+- Short questions said in one breath, like "Alexa, what time is it", are its weakest spot. There are few of those in the
+  training clips.
 
 ## AI use
 

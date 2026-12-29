@@ -115,9 +115,9 @@ GNU Lesser General Public License
 
 Full text: src/third_party/COPYING.LGPL-2.1
 
-The licences of the wake word aligners (CC BY 4.0) and of the word end network
-(wordend.wae, CC BY-NC-SA 4.0: non-commercial use only)
-------------------------------------------------------------------------------
+The licence of the wake word aligners and of the word end network
+(wordend.wae): CC BY 4.0
+-----------------------------------------------------------------
 
 Full text: wakealign/README.md
 

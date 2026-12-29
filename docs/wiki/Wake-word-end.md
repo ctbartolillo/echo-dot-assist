@@ -95,22 +95,19 @@ more than 200 ms (a short word like "an" or "aus").
 does better (it runs for every language now unless you switch it off, though it wasn't trained on Japanese so your
 mileage may vary there). This is how often each one found the right spot, on the same test clips:
 
-| Language | Voices in the test | Old statistical model | New neural network |
+| Language | Clips | Old statistical model | New neural network |
 |---|---|---|---|
-| English | 213 clips of real people | 89 % | **99.8 %** |
-| English | 161 computer generated clips | 72 % | **88 %** |
-| German | 1,661 computer generated clips | 75 % | **87 %** |
-| French | 570 computer generated clips | 75 % | **95 %** |
-| Spanish | 489 computer generated clips | 69 % | **91 %** |
+| English | 1,866 | 76 % | **91 %** |
+| German | 1,661 | 75 % | **86 %** |
+| French | 570 | 75 % | **93 %** |
+| Spanish | 489 | 69 % | **90 %** |
 
-The real people score is probably better than what you'd get at home. The same 7 people are also in the training data, just
-not with these recordings. Almost all of them also paused for a moment after the wake word, which makes it easier. If you
-say it all in one breath, expect more misses: on the English computer clips with no pause, the old model got 62 % and the new one 79 %.
+These are all computer generated voices, and the network didn't learn from any of them. If you say it all in one breath,
+expect more misses: on those clips it got 86 % in English, 79 % in German, 90 % in French and 86 % in Spanish. The old way
+got 56 to 68 %.
 
-It cuts a lot less off your command too: more than 40 ms in 0.7 % of the English tests, down from 4.2 %, and in about 2 %
-for the other three, down from 14 to 21 %. The English tests are a different set of clips, because the network learned from
-the English ones in this corpus. On a real Echo it's only
-been tested in English so far, and edge cases are still being tested, but it looks promising. All the details:
+It cuts a lot less off your command too: more than 40 ms in 5 to 7 % of the tests, down from 14 to 21 %. I can only
+try it on real Echos in English. All the details:
 [How the wake word network was made and tested](../wake-word-network.md).
 
 Real homes differ from the corpus: real voices vary more than synthetic ones, and the Echo's own microphone

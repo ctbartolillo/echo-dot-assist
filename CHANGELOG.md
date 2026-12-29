@@ -2,6 +2,17 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-29 — A wake word network anyone may use
+
+- **The neural network that finds the end of the wake word has a new version with an open licence** (CC BY 4.0). The one
+  before was for non-commercial use only, because of some of the recordings it learned from. I trained this one from
+  scratch without them. There's nothing to set up.
+- It does about as well as the one before. On the test clips that came with this project it got 91 % right in English, 86 %
+  in German, 93 % in French and 90 % in Spanish. The way before the networks got 69 to 76 %.
+- It isn't better at everything. It cuts into a command a little more often than the one before in English, German and
+  French, mostly when you say the wake word and the command in one breath.
+- How I made it and tested it: [docs/wake-word-network.md](docs/wake-word-network.md).
+
 ## 2026-12-29 — Echo Shows: Alexa's timer and alarm tones are back
 
 - **Alexa timer and Alexa alarm** are available again under Voice → Timers on Echo Shows where the alarms app

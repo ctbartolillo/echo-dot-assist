@@ -14,8 +14,8 @@ window, so each wake word (SIGUSR1: ended 128 ms before the capture thread sees 
 by the capture's clock: the log's "request from capture sample" at its boot+ time (CLOCK_BOOTTIME), 16 samples a ms.
 The German aligner puts its end 70 ms before MFA's for every Pryon's end from 400 ms before the word's to 200 ms after
 it (the English ones, in a German voice, find none near), so the end and the adaptation are checked in German.
-The aligner is checked with the network (wordend.wae) taken away; at the end it is put back: English, German, French and
-Spanish go by it, Japanese by the aligner still, and with the setting wake_word_network off German by the aligner too,
+The aligner is checked with the network (wordend.wae) taken away; at the end it is put back: English, German, French,
+Spanish and Japanese go by it, and with the setting wake_word_network off German by the aligner,
 from the next wake word on, and by the network again once it is on."""
 import asyncio, glob, os, re, shutil, tempfile, time
 import numpy as np

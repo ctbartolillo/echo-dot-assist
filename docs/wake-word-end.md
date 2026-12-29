@@ -9,10 +9,9 @@ voice activity detection must hear the command at all. This page is how that is 
 requests of two cloned voices, the release's rule, rejected approaches): `PLAN.md`, the entries on the wake word's
 end.
 
-> Since 2026-12-24 a small network does this in English, German, French and Spanish (`src/hassmic/wordend.c`,
-> `wakealign/wordend.wae`), and the aligner is for the other languages and for when the network's answer is way off
-> or it's switched off (setting `wake_word_network`). The
-> tables below are all the aligner's. For the network see [How the wake word network was made
+> Since 2026-12-24 a small network does this (`src/hassmic/wordend.c`, `wakealign/wordend.wae`), by now in every
+> language. The aligner is for when the network's answer is way off or it's switched off (setting
+> `wake_word_network`). The tables below are all the aligner's. For the network see [How the wake word network was made
 > and tested](wake-word-network.md).
 
 ## What the Echo does
