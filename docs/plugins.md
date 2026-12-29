@@ -452,6 +452,9 @@ from the network on return-oriented code only.
   for one that is installed and down (4.13).
   What a crashed plugin held is released by the broker: its music stream closed, its call ended as "failed", its
   sockets closed, its entities unavailable.
+  A stop counts as a crash only for what the plugin did itself, decided as it is stopped (`stop`, `fault`), not when
+  its process is gone: switched off and on again before that, it was wanted again with "switched off" as its reason,
+  which counted.
 - **Off for all**: the feature setting `plugins` (off by default: no page section beyond the switch) and
   `PLUGINS=0` in root's `hassmic.conf`. `PLUGINS=0` wins over everything, the migration of 5.9 included: no
   launcher, no plugin, and an Echo whose engine is a plugin listens for Amazon's wake word (4.13: the plugin counts as missing) and says why. The migration
@@ -521,7 +524,7 @@ The last paragraph is worded per model, from `device.conf`'s `INSTALL` (*checked
 | `twrp-ab` | donut, biscuit, radar, cupcake | `scripts/install-system.sh` from the running OS (`/sepolicy`, the old one kept as `/sepolicy.pre-hassmic`) | "run `scripts/install-system.sh`" (or `scripts/setup.sh <model> --from install`) |
 | `running` | athena | the same script; the policy is `/vendor/etc/selinux/precompiled_sepolicy` (`SEPOLICY_FILE`) | the same |
 | `boot` | checkers, cronos, crown | `scripts/install-system.sh` hands over to `scripts/install-boot.sh`: the policy is inside `boot.img`, rebuilt by `scripts/mkbootroot.py` and flashed in amonet's fastboot | "run `scripts/install-system.sh`; it flashes the boot image again, which needs the Echo in fastboot as at the first install (`devices/<model>/README.md`)" |
-| `cannoli-ubi` | cannoli | not this script (it refuses): the firmware ZIP's offline builder patches the policy | "build and flash the firmware ZIP again (`devices/cannoli/README.md`)" |
+| `cannoli-ubi` | cannoli, cheesecake | not this script (it refuses): the firmware ZIP's offline builder patches the policy | "build and flash the firmware ZIP again (`devices/<model>/README.md`)" |
 | `laser-emmc` | laser | not this script (it refuses): gamer-firebreak patches the policy in the ext4 image as it makes the rooted one, by the layer's chain | "run `firebreak unlock --device laser --overlay` again with this port's layer, which patches the policy as it makes the rooted system image again (`devices/laser/README.md`)" |
 
 That `install-system.sh` run again leaves an installed Echo's settings alone is its documented use ("again if ...

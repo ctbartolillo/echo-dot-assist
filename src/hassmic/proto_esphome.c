@@ -79,6 +79,7 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #include "a2dp.h"
+#include "display.h"
 #include "logread.h"
 #include "adbwifi.h"
 #include "arb.h"
@@ -118,6 +119,9 @@
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD                 /* plain C: same code on the PC and on the armv7 build */
 #include "../third_party/minimp3.h"
+#define DR_FLAC_NO_STDIO
+#define DR_FLAC_NO_OGG
+#include "../third_party/dr_flac.h"                 /* (its implementation: sendspin.c) */
 
 enum {
     HELLO_REQ = 1, HELLO_RESP, CONNECT_REQ, CONNECT_RESP, DISCONNECT_REQ, DISCONNECT_RESP, PING_REQ, PING_RESP,
@@ -182,7 +186,10 @@ enum { KEY_NOISE = 2, KEY_MIC_LEVEL, KEY_MULT, KEY_MUTE, KEY_WAKE_SOUND, KEY_SEN
        KEY_PHONE_STATE, KEY_PHONE_CALLER, KEY_PHONE_DEVICE, KEY_PHONE_ANSWER, KEY_PHONE_END, KEY_PHONE_HERE, KEY_PHONE_SERVICE,
        KEY_PHONE_WAITING, KEY_PHONE_SWITCH,
        KEY_ULTRASOUND_MOTION, KEY_ULTRASOUND_RANGE, KEY_ULTRASOUND_SENS,
-       KEY_WIFI_SIGNAL, KEY_AMBIENT_TEMP, KEY_AUDIO_JACK };
+       KEY_WIFI_SIGNAL, KEY_AMBIENT_TEMP, KEY_AUDIO_JACK, KEY_BT_LEAVE,
+       /* the clock display (display.h): the entities of its settings, and the action that puts text on it */
+       KEY_CLOCK_ON, KEY_CLOCK_LEVEL, KEY_CLOCK_MODE, KEY_CLOCK_TIMERS, KEY_CLOCK_AUTO, KEY_CLOCK_12H,
+       KEY_CLOCK_SHOW };
 enum { MP_KEY = 1, MP_IDLE = 1, MP_PLAYING = 2, MP_PAUSED = 3, MP_CMD_PLAY = 0, MP_CMD_PAUSE = 1, MP_CMD_STOP = 2, MP_CMD_MUTE = 3, MP_CMD_UNMUTE = 4 };
 /* A music plugin is listed (plugin.h plugin_has_music, docs/plugins.md 4.7): the media player offers pause and play
  * besides, for what the plugin plays; without one the features stay what they were */
@@ -408,7 +415,7 @@ static const char *mac_plain(void)      /* "aabbccddeeff": mDNS and the Noise se
 /* ---------------------------------------------------------------- encryption key (see top) */
 
 #define NOISE_NAME "Noise_NNpsk0_25519_ChaChaPoly_SHA256"
-static uint8_t api_key[32]; static int have_key;        /* lock held */
+static uint8_t api_key[32]; static int have_key, key_read;      /* lock held; key_read: the file was looked at */
 
 static const char *key_path(void)
 {
@@ -420,7 +427,7 @@ static const char *key_path(void)
 static void key_load(void)
 {
     char t[128] = ""; FILE *f = fopen(key_path(), "r");
-    have_key = 0;
+    have_key = 0; key_read = 1;
     if (!f) return;
     if (fgets(t, sizeof t, f) && b64_decode(t, strcspn(t, "\r\n"), api_key, sizeof api_key) == 32) have_key = 1;
     else fprintf(stderr, "encryption: %s is not a key, ignored\n", key_path());
@@ -443,19 +450,40 @@ static void print_mdns_to(FILE *f)
 
 static void print_mdns(void) { key_load(); print_mdns_to(stdout); }
 
-/* The service file main.sh wrote at boot names the encryption state and the Zigbee coordinator: rewrite it when either
- * changes (avahi notices). */
-static void mdns_refresh(void);
-void esphome_mdns_refresh(void) { mdns_refresh(); }
-static void mdns_refresh(void)
+#define MDNS_FILE "/data/misc/avahi/services/hassmic.service"
+/* The service file main.sh wrote at boot names the encryption state: rewrite it when that changes, or whether the
+ * Zigbee coordinator's port is open (avahi notices).  -1: it could not be written */
+static int mdns_refresh(void)
 {
     const char *path = getenv("HASSMIC_MDNS_FILE"); struct statefile s;
-    if (!path) path = "/data/misc/avahi/services/hassmic.service";
-    if (access(path, F_OK)) return;
-    if (statefile_open(&s, path, 0644)) { fprintf(stderr, "encryption: cannot update %s\n", path); return; }
+    if (!path) path = MDNS_FILE;
+    if (access(path, F_OK)) return 0;
+    if (statefile_open(&s, path, 0644)) { fprintf(stderr, "encryption: cannot update %s\n", path); return -1; }
     fchmod(fileno(s.f), 0644);                      /* avahi reads it: past hassmic's umask */
     print_mdns_to(s.f);
-    if (statefile_commit(&s)) fprintf(stderr, "encryption: cannot update %s\n", path);
+    if (statefile_commit(&s)) { fprintf(stderr, "encryption: cannot update %s\n", path); return -1; }
+    return 0;
+}
+
+/* no lock held (radio.c's thread): see core.h */
+int esphome_mdns_check(void)
+{
+    const char *path = getenv("HASSMIC_MDNS_FILE"); char b[4096];
+    int fd = open(path ? path : MDNS_FILE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return 0;                           /* none yet (boot): root writes it */
+    ssize_t n = read(fd, b, sizeof b - 1); close(fd);
+    if (n <= 0) return 0;                           /* being written */
+    b[n] = 0;
+    if (!strstr(b, "_zigbee-coordinator._tcp") == !*radio_mdns_service()) return 0;
+    /* before the first client nobody has read the key yet, and the file would say the Echo has none */
+    pthread_mutex_lock(&core_lock); if (!key_read) key_load(); int k = have_key; pthread_mutex_unlock(&core_lock);
+    /* written without the lock (the flash): a key set or cleared meanwhile wrote the file too, and ours may have landed
+     * over it with the state of before */
+    for (;;) {
+        int rc = mdns_refresh(), was = k;
+        pthread_mutex_lock(&core_lock); k = have_key; pthread_mutex_unlock(&core_lock);
+        if (rc || k == was) return rc;
+    }
 }
 
 /* lock held.  k: base64 as Home Assistant sends it; empty clears.  Returns 1 on success. */
@@ -576,6 +604,9 @@ static void timer_end_text(char *out, size_t cap, long long left_ms)    /* lock 
 /* Home Assistant's select "Wake sound", by core_wake_sound's value (settings.c's are off, on, auto) */
 static const char *const wake_sound_names[3] = { "Off", "On", "Automatic" };
 static int listed(int key);
+/* what the clock face shows, in settings.c clock_face_values' order, named as the settings page does (web/app.js) */
+static const char *const clock_face_names[] = { "Time", "Time and temperature" };
+
 static void send_setting(int key)       /* lock held */
 {
     if (!listed(key)) return;
@@ -669,6 +700,12 @@ static void send_setting(int key)       /* lock held */
     case KEY_ASSIST_VOLUME: case KEY_SOUNDS_VOLUME: case KEY_TIMER_VOLUME: case KEY_CALL_VOLUME:     /* VOL_* order */
         pb_float(&b, 2, core_kind_volume(key - KEY_ASSIST_VOLUME, -1)); send_state(NUMBER_STATE, &b); break;
     case KEY_LED_BRIGHTNESS: { int v = core_led_brightness(-1); if (v >= 0) { pb_float(&b, 2, v); send_state(NUMBER_STATE, &b); } } break;
+    case KEY_CLOCK_ON: pb_uint(&b, 2, display_on(-1)); send_state(SWITCH_STATE, &b); break;
+    case KEY_CLOCK_LEVEL: pb_float(&b, 2, display_level(-1)); send_state(NUMBER_STATE, &b); break;
+    case KEY_CLOCK_MODE: pb_str(&b, 2, clock_face_names[display_mode(-1)]); send_state(SELECT_STATE, &b); break;
+    case KEY_CLOCK_TIMERS: pb_uint(&b, 2, display_timers(-1)); send_state(SWITCH_STATE, &b); break;
+    case KEY_CLOCK_AUTO: pb_uint(&b, 2, display_auto(-1)); send_state(SWITCH_STATE, &b); break;
+    case KEY_CLOCK_12H: pb_uint(&b, 2, display_12h(-1)); send_state(SWITCH_STATE, &b); break;
     case KEY_SCR_AUTO: pb_uint(&b, 2, settings_on("screen_brightness_auto")); send_state(SWITCH_STATE, &b); break;
     case KEY_SCR_LEVEL: case KEY_SCR_ADJUST:
         pb_float(&b, 2, settings_get(settings_find(key == KEY_SCR_LEVEL ? "screen_brightness" : "screen_brightness_adjust")));
@@ -737,7 +774,7 @@ static void send_sensor(int key, float v)   /* lock held */
  * the same under stock.  Both only with the "Light sensor" feature on (off by default): even damped, an auto level that
  * follows the room is an entry in HA's logbook every few minutes (forum, 2026-10-15).  Off, the level goes out when HA
  * subscribes and when it is set; auto brightness itself works the same. */
-static float sent_lux = NAN; static int sent_level = -1; static time_t sent_at, level_at;     /* lock held */
+static float sent_lux = NAN; static int sent_level = -1; static long long sent_at, level_at;     /* lock held; now_ms / 1000 */
 static float filtered_lux = NAN;        /* luxfilt.h's latest, for a new subscriber (lock held) */
 
 static void *light_thread(void *arg)
@@ -747,7 +784,7 @@ static void *light_thread(void *arg)
     for (;;) {
         sleep(1);
         int report = settings_on("light_sensor");
-        float lux = NAN; time_t now = time(NULL);
+        float lux = NAN; long long now = now_ms() / 1000;
         if (report) lux = lux_filter_put(&filt, core_lux());
         else filt.n = filt.at = 0;                      /* switched on again: no reading of before in the window */
         pthread_mutex_lock(&core_lock);
@@ -771,10 +808,10 @@ static void *light_thread(void *arg)
 static void send_light_states(void)     /* lock held */
 {
     if (listed(KEY_LUX)) {                  /* the filtered value once there is one, else a reading (just switched on) */
-        sent_lux = isnan(filtered_lux) ? core_lux() : filtered_lux; sent_at = time(NULL);
+        sent_lux = isnan(filtered_lux) ? core_lux() : filtered_lux; sent_at = now_ms() / 1000;
         send_sensor(KEY_LUX, sent_lux);
     }
-    sent_level = core_led_brightness(-1); level_at = time(NULL);
+    sent_level = core_led_brightness(-1); level_at = now_ms() / 1000;
     send_setting(KEY_LED_AUTO); send_setting(KEY_LED_BRIGHTNESS); send_setting(KEY_LIGHT);
     send_setting(KEY_RING_FILL); send_setting(KEY_RING_ROTATION);
     for (int i = 0; i < RING_LEDS_MAX; i++) send_setting(KEY_LIVE_LED + i);
@@ -846,6 +883,38 @@ static void send_light_entities(void)
     { PB(b, 160); pb_str(&b, 1, "led_brightness"); pb_fixed32(&b, 2, KEY_LED_BRIGHTNESS); pb_str(&b, 3, "LED brightness");
       pb_str(&b, 5, "mdi:brightness-6"); pb_float(&b, 6, 0); pb_float(&b, 7, 100); pb_float(&b, 8, 1); pb_uint(&b, 10, 1);
       pb_str(&b, 11, "%"); pb_uint(&b, 12, 2); send_msg(LIST_NUMBER, &b); }
+    /* the clock display's two (display.h): a switch and a number, always where the model has the matrix */
+    if (listed(KEY_CLOCK_ON)) {
+        { PB(b, 160); pb_str(&b, 1, "clock_display"); pb_fixed32(&b, 2, KEY_CLOCK_ON); pb_str(&b, 3, "Clock display");
+          pb_str(&b, 5, "mdi:clock-outline"); send_msg(LIST_SWITCH, &b); }
+        { PB(b, 160); pb_str(&b, 1, "clock_brightness"); pb_fixed32(&b, 2, KEY_CLOCK_LEVEL); pb_str(&b, 3, "Clock brightness");
+          pb_str(&b, 5, "mdi:brightness-6"); pb_float(&b, 6, 0); pb_float(&b, 7, 100); pb_float(&b, 8, 1); pb_uint(&b, 10, 1);
+          pb_str(&b, 11, "%"); pb_uint(&b, 12, 2); send_msg(LIST_NUMBER, &b); }
+    }
+    /* the rest of the clock display's: the face, the timers over it, the level's auto, and the action */
+    if (listed(KEY_CLOCK_MODE)) {
+        { PB(b, 160); pb_str(&b, 1, "clock_face"); pb_fixed32(&b, 2, KEY_CLOCK_MODE); pb_str(&b, 3, "Clock face");
+          pb_str(&b, 5, "mdi:clock-outline");
+          for (int i = 0; i < 2; i++) pb_str(&b, 6, clock_face_names[i]);
+          pb_uint(&b, 8, 1); send_msg(LIST_SELECT, &b); }
+        { PB(b, 160); pb_str(&b, 1, "clock_timers"); pb_fixed32(&b, 2, KEY_CLOCK_TIMERS); pb_str(&b, 3, "Timers on the clock");
+          pb_str(&b, 5, "mdi:timer-outline"); send_msg(LIST_SWITCH, &b); }
+        { PB(b, 160); pb_str(&b, 1, "clock_12h"); pb_fixed32(&b, 2, KEY_CLOCK_12H); pb_str(&b, 3, "12-hour clock");
+          pb_str(&b, 5, "mdi:clock-digital"); send_msg(LIST_SWITCH, &b); }
+    }
+    if (listed(KEY_CLOCK_AUTO)) {
+        { PB(b, 160); pb_str(&b, 1, "clock_auto_brightness"); pb_fixed32(&b, 2, KEY_CLOCK_AUTO); pb_str(&b, 3, "Clock auto brightness");
+          pb_str(&b, 5, "mdi:brightness-auto"); send_msg(LIST_SWITCH, &b); }
+    }
+    /* a service's listing has no name of its own: field 1 is it, Home Assistant makes the action's id of it
+     * (esphome.<node>_clock_show); the args are field 3, their types api.proto's ServiceArgType (3 string, 1 int) */
+    if (listed(KEY_CLOCK_SHOW)) { PB(b, 256); PB(arg, 64);
+        pb_str(&b, 1, "clock_show"); pb_fixed32(&b, 2, KEY_CLOCK_SHOW);
+        pb_str(&arg, 1, "text"); pb_uint(&arg, 2, 3); pb_msg(&b, 3, &arg);
+        arg.n = 0; arg.over = 0; pb_str(&arg, 1, "hold"); pb_uint(&arg, 2, 1); pb_msg(&b, 3, &arg);
+        pb_str(&b, 5, "Text on the clock display: a temperature (\"21\u00b0C\"), an icon's name (sun, cloud, partly, rain, "
+                        "storm, snow, fog), or both; hold: seconds, 0 keeps it for the clock face \"Time and temperature\"");
+        send_msg(LIST_SERVICE, &b); }
     /* the Echo Show's backlight as stock's Display settings: adaptive (Amazon's lux curve, shifted by the adjustment) or
      * a level of its own (settings.c backlight_auto; root's main.sh sets Android's settings from state/config) */
     if (listed(KEY_SCR_AUTO)) {
@@ -884,7 +953,7 @@ static int listed(int key)
     case KEY_WAKE: return settings_on("wake_events");
     case KEY_PLUGIN: return settings_on("plugins");
     case KEY_LAST_HEARD: case KEY_LAST_REPLY: return settings_on("request_text");
-    case KEY_BT_PAIRING: return ble_present() && settings_on("bluetooth_audio");
+    case KEY_BT_PAIRING: case KEY_BT_LEAVE: return ble_present() && settings_on("bluetooth_audio");
     case KEY_BT_OUT_SEARCH: case KEY_BT_OUT: case KEY_BT_OUT_STATUS: case KEY_BT_OUT_DELAY: return ble_present() && settings_on("bluetooth_speaker");
     case KEY_ARB_PEERS: return arb_running() && settings_on("arbitration");
     case KEY_ARB_SERVICE: return arb_running();     /* the network, which runs either way */
@@ -897,6 +966,9 @@ static int listed(int key)
     case KEY_AMBIENT_TEMP: return ambtemp_present() && settings_on("ambient_temperature");
     case KEY_AUDIO_JACK: return jack_present() && settings_on("audio_jack");
     case KEY_LED_AUTO: return have_auto;
+    case KEY_CLOCK_ON: case KEY_CLOCK_LEVEL: return display_present();
+    case KEY_CLOCK_MODE: case KEY_CLOCK_TIMERS: case KEY_CLOCK_12H: case KEY_CLOCK_SHOW: return display_present();
+    case KEY_CLOCK_AUTO: return display_present();
     case KEY_SCR_AUTO: case KEY_SCR_LEVEL: case KEY_SCR_ADJUST: return settings_find("screen_brightness_auto") != NULL;
     case KEY_LUX: return have_light && settings_on("light_sensor");
     case KEY_LIGHT: return ring_custom() || ringlive_enabled();             /* the palette's, or drawn live */
@@ -1042,6 +1114,8 @@ static void send_setting_entities(void)
       send_msg(LIST_EVENT, &b); }
     if (listed(KEY_BT_PAIRING)) { PB(b, 128); pb_str(&b, 1, "bluetooth_pairing"); pb_fixed32(&b, 2, KEY_BT_PAIRING); pb_str(&b, 3, "Bluetooth pairing");
       pb_str(&b, 5, "mdi:bluetooth-connect"); send_msg(LIST_SWITCH, &b); }
+    if (listed(KEY_BT_LEAVE)) { PB(b, 128); pb_str(&b, 1, "disconnect_phones"); pb_fixed32(&b, 2, KEY_BT_LEAVE); pb_str(&b, 3, "Disconnect phones");
+      pb_str(&b, 5, "mdi:bluetooth-off"); send_msg(LIST_BUTTON, &b); }
     /* playing to a Bluetooth speaker: the search pairs the nearest one in pairing mode and switches playing on it on */
     if (listed(KEY_BT_OUT)) {
         { PB(b, 160); pb_str(&b, 1, "bluetooth_speaker_search"); pb_fixed32(&b, 2, KEY_BT_OUT_SEARCH); pb_str(&b, 3, "Bluetooth speaker search");
@@ -1221,6 +1295,10 @@ static void send_live_states(void)
     send_setting(KEY_LIVE_DESIGN);
 }
 
+/* The light, then the live ring's writer awake to draw it (ringlive_fade(0) does no more than that): with nothing on the
+ * ring it looks once a second, and slept through up to half of a short flash, 2 s (2026-12-28) */
+static void light_set(const struct ring_light *l, unsigned flash_ms) { ring_light_set(l, flash_ms); ringlive_fade(0); }
+
 static void on_setting(unsigned type, const unsigned char *p, const unsigned char *end)
 {
     struct pbf f; unsigned key = 0; float num = 0; int on = 0; char opt[RD_NAME + 8] = "";
@@ -1285,6 +1363,28 @@ static void on_setting(unsigned type, const unsigned char *p, const unsigned cha
     else if (type == NUMBER_COMMAND && key == KEY_LED_BRIGHTNESS) {                  /* a level of its own: auto off, or it moves */
         core_led_brightness(num < 0 ? 0 : (int)lroundf(num)); settings_save(); send_setting(KEY_LED_AUTO); send_setting(key); return;
     }
+    else if (type == SWITCH_COMMAND && key == KEY_CLOCK_ON && listed(key)) {         /* the display's own: settings.c saves it */
+        display_on(on); settings_save(); send_setting(key); return;
+    }
+    else if (type == NUMBER_COMMAND && key == KEY_CLOCK_LEVEL && listed(key)) {   /* a level of its own: auto off, or it moves */
+        display_level(num > 0 ? (int)lroundf(num > 100 ? 100 : num) : 0);
+        settings_save(); send_setting(KEY_CLOCK_AUTO); send_setting(key); return;
+    }
+    else if (type == SWITCH_COMMAND && key == KEY_CLOCK_TIMERS && listed(key)) {
+        display_timers(on); settings_save(); send_setting(key); return;
+    }
+    else if (type == SWITCH_COMMAND && key == KEY_CLOCK_AUTO && listed(key)) {
+        display_auto(on); settings_save(); send_setting(key); return;
+    }
+    else if (type == SWITCH_COMMAND && key == KEY_CLOCK_12H && listed(key)) {
+        display_12h(on); settings_save(); send_setting(key); return;
+    }
+    else if (type == SELECT_COMMAND && key == KEY_CLOCK_MODE && listed(key)) {
+        int m = 0; while (m < 2 && strcmp(clock_face_names[m], opt)) m++;
+        if (m < 2) { display_mode(m); settings_save(); }
+        else log_private("clock display: Home Assistant picked an unknown face \"%s\", ignored", opt);
+        send_setting(key); return;
+    }
     else if (type == SWITCH_COMMAND && key == KEY_SCR_AUTO && listed(key)) {                  /* saved, shown: settings.c */
         char e[80]; settings_set("screen_brightness_auto", on ? "on" : "off", e, sizeof e); return;
     }
@@ -1300,7 +1400,7 @@ static void on_setting(unsigned type, const unsigned char *p, const unsigned cha
     }
     else if (type == NUMBER_COMMAND && key == KEY_RING_FILL && listed(key)) {
         struct ring_light l; ring_light_get(&l); l.fill = num < 0 ? 0 : num > 100 ? 100 : (int)lroundf(num);
-        ring_light_set(&l, 0); send_setting(key); return;
+        light_set(&l, 0); send_setting(key); return;
     }
     else if (type == NUMBER_COMMAND && key == KEY_RING_ROTATION && listed(key)) {              /* saved, shown: settings.c */
         char v[8], e[80]; snprintf(v, sizeof v, "%d", num < 0 ? 0 : (int)lroundf(num));
@@ -1330,7 +1430,7 @@ static void ring_leds_from(char colors[][16], int n)        /* lock held */
         else if (*c && strcasecmp(c, "off") && strcasecmp(c, "black")) fprintf(stderr, "light ring: \"%s\" is no colour (#rrggbb), dark\n", colors[i]);
     }
     l.nleds = n; l.on = 1;
-    ring_light_set(&l, 0);
+    light_set(&l, 0);
     send_setting(KEY_LIGHT);
 }
 
@@ -1375,7 +1475,7 @@ static void on_light(const unsigned char *p, const unsigned char *end)      /* l
         for (int i = 0; i < ring_neffects; i++) if (ring_effect_listed(i) && !strcasecmp(eff, ring_effects[i])) l.effect = i;
     }
     if (ringlive_enabled() && !(has[16] && flash)) ringlive_fade(has[14] ? (int)trans : LIVE_FADE_MS);   /* drawn live: it fades */
-    ring_light_set(&l, has[16] ? flash : 0);
+    light_set(&l, has[16] ? flash : 0);
     send_setting(KEY_LIGHT);
 }
 
@@ -1567,12 +1667,114 @@ static int play_mp3(struct media_job *job, int fd, const unsigned char *head, si
     return began ? 0 : -1;
 }
 
+/* FLAC: what Home Assistant's Voice PE decodes besides MP3, so integrations announce in it (Voice Alarms streams its
+ * alarm as FLAC paced in real time, wav is refused there).  dr_flac (sendspin.c has its implementation) reads the
+ * socket through these: a read waits for the bytes asked for or the end (dr_flac's 4096: under a frame of an
+ * uncompressed stream, seconds of a compressed silence), a seek is only ever forward (metadata blocks skipped by
+ * reading past them), the header's first bytes come from the sniff in play_url.
+ *
+ * The metadata blocks' headers are read here as they pass, before dr_flac sees them: a SEEKTABLE is handed on as
+ * PADDING (its type byte rewritten), since dr_flac allocates room for every seek point of one (a 16 MB block: ~22 MB)
+ * and loads it by seeking back, which a socket cannot do anyway; and a STREAMINFO of more than two channels ends the
+ * stream there (dr_flac would size its buffers for eight), as anything else we would not play. */
+struct flac_src {
+    struct media_job *job; int fd; const unsigned char *head; size_t have, used; long long pos;
+    long long next, ch_at; unsigned char hdr[4]; int refused, ended, seektable;   /* next: the next block header's place */
+};
+static int flac_look(struct flac_src *f, unsigned char *b, long long at)    /* one byte at stream offset at; 0: refused */
+{
+    if (at == f->ch_at && ((b[0] >> 1) & 7) + 1 > 2) {           /* STREAMINFO's byte 12: channels - 1 in bits 1-3 */
+        fprintf(stderr, "media: FLAC of %d channels: not played\n", ((b[0] >> 1) & 7) + 1);
+        return 0;
+    }
+    if (at < f->next || at >= f->next + 4) return 1;
+    if (at == f->next && (b[0] & 0x7F) == 3) { b[0] = (unsigned char)((b[0] & 0x80) | 1); f->seektable = 1; }   /* SEEKTABLE -> PADDING */
+    f->hdr[at - f->next] = b[0];
+    if (at == f->next + 3) {
+        long long len = (long long)f->hdr[1] << 16 | f->hdr[2] << 8 | f->hdr[3];
+        if ((f->hdr[0] & 0x7F) == 0) f->ch_at = f->next + 4 + 12;
+        if (f->seektable) { LOGT(LOG_REQUESTS, "media: FLAC's seek table (%lld bytes) passed over\n", len); f->seektable = 0; }
+        f->next = f->hdr[0] & 0x80 ? 1LL << 62 : f->next + 4 + len;   /* (after the last one: frames, no header) */
+    }
+    return 1;
+}
+static size_t flac_read(void *u, void *out, size_t n)
+{
+    struct flac_src *f = u; size_t got = 0;
+    if (f->refused) return 0;
+    while (got < n && f->used < f->have) ((unsigned char *)out)[got++] = f->head[f->used++];
+    /* body_read: a signal is no end, and a stall past the read limit marks the job failed, so a streamed reply is
+     * fetched again at TTS_END.  ended: dr_flac asks again after a short read, and what came late would play now and
+     * once more with that second fetch */
+    while (got < n && !f->ended) {
+        ssize_t r = body_read(f->job, f->fd, (unsigned char *)out + got, n - got);
+        if (r <= 0) f->ended = 1; else got += (size_t)r;
+    }
+    for (size_t i = 0; i < got; i++)
+        if (!flac_look(f, (unsigned char *)out + i, f->pos + (long long)i)) { f->refused = 1; return 0; }
+    f->pos += (long long)got;
+    return got;
+}
+static drflac_bool32 flac_seek(void *u, int off, drflac_seek_origin origin)
+{
+    struct flac_src *f = u; long long to = origin == DRFLAC_SEEK_CUR ? f->pos + off : origin == DRFLAC_SEEK_SET ? off : -1;
+    unsigned char sink[1024];
+    if (to < f->pos) return DRFLAC_FALSE;                   /* a socket: never back, never from its end */
+    while (f->pos < to) { size_t k = (size_t)(to - f->pos < (long long)sizeof sink ? to - f->pos : (long long)sizeof sink); if (flac_read(f, sink, k) != k) return DRFLAC_FALSE; }
+    return DRFLAC_TRUE;
+}
+static drflac_bool32 flac_tell(void *u, drflac_int64 *at) { *at = ((struct flac_src *)u)->pos; return DRFLAC_TRUE; }
+
+static int play_flac(struct media_job *job, int fd, const unsigned char *head, size_t have)
+{
+    struct flac_src src = { job, fd, head, have, 0, 0, 4, -1, { 0 }, 0, 0, 0 };
+    drflac *f = drflac_open(flac_read, flac_seek, flac_tell, &src, NULL);
+    if (!f) { if (!src.refused) fprintf(stderr, "media: not a FLAC stream it can read\n"); return -1; }
+    unsigned rate = f->sampleRate, ch = f->channels; int began = 0;
+    drflac_int16 pcm[4096 * 2]; drflac_uint64 n;
+    if (ch < 1 || ch > 2 || !rate) fprintf(stderr, "media: unsupported FLAC (%u Hz, %u ch)\n", rate, ch);
+    /* a stream that ends inside a metadata block opens all the same (dr_flac takes that block for the last one), and was
+     * reported as played: opening reads no further than the metadata, so an end by now is one inside it */
+    else if (src.ended) fprintf(stderr, "media: the FLAC ended in its header\n");
+    /* begun at the header, as a WAV: a reply whose audio is still rendered is "stop"ped as one that plays, and fetched
+     * again at TTS_END should it stall (media_thread) */
+    else if (tts_begin(job, rate, ch) == 0) {
+        LOGT(LOG_REQUESTS, "media: FLAC %u Hz x%u, %u bit\n", rate, ch, f->bitsPerSample);
+        began = 1;
+        while (!core_tts_flushing() && !job_gone(job) && (n = drflac_read_pcm_frames_s16(f, 4096, pcm)) > 0)
+            feed(job, pcm, (size_t)n * ch * 2);
+    }
+    drflac_close(f);
+    return began ? 0 : -1;
+}
+
+/* An ID3v2 tag in front (taggers put one before FLAC too): skipped by its size, so the sniff sees what follows */
+static int skip_id3(int fd, unsigned char h[12])
+{
+    if (memcmp(h, "ID3", 3) || h[3] == 0xFF || h[4] == 0xFF || ((h[6] | h[7] | h[8] | h[9]) & 0x80)) return 12;
+    long long total = 10 + ((long long)h[6] << 21 | h[7] << 14 | h[8] << 7 | h[9]) + (h[5] & 0x10 ? 10 : 0);
+    size_t keep = 0;
+    if (total < 12) { keep = (size_t)(12 - total); memmove(h, h + total, keep); }
+    else for (long long left = total - 12; left > 0; ) {
+        unsigned char sink[4096]; size_t k = left < (long long)sizeof sink ? (size_t)left : sizeof sink;
+        if (read_full(fd, sink, k) != (ssize_t)k) return 0;
+        left -= (long long)k;
+    }
+    ssize_t r = read_full(fd, h + keep, 12 - keep);
+    return r < 0 ? 0 : (int)keep + (int)r;
+}
+
 static int play_url(struct media_job *job, int fd)
 {
     unsigned char h[12];
     if (read_full(fd, h, 12) != 12) { fprintf(stderr, "media: empty response\n"); return -1; }
+    if (!memcmp(h, "ID3", 3)) {
+        int n = skip_id3(fd, h);
+        if (n < 12) { fprintf(stderr, "media: nothing after its ID3 tag\n"); return -1; }
+    }
     if (!memcmp(h, "RIFF", 4) && !memcmp(h + 8, "WAVE", 4)) return play_wav(job, fd, h, 12);
-    if (!memcmp(h, "fLaC", 4) || !memcmp(h, "OggS", 4)) { fprintf(stderr, "media: FLAC/Ogg is not supported, only WAV and MP3\n"); return -1; }
+    if (!memcmp(h, "fLaC", 4)) return play_flac(job, fd, h, 12);
+    if (!memcmp(h, "OggS", 4)) { fprintf(stderr, "media: Ogg is not supported, only WAV, MP3 and FLAC\n"); return -1; }
     return play_mp3(job, fd, h, 12);
 }
 
@@ -1597,14 +1799,17 @@ static void *media_thread(void *arg)
         return NULL;
     }
     if (media_cur == job) media_cur = NULL;
-    /* A failed or empty fetch can still be tried again at TTS_END once played() clears tts_expected.
+    /* A failed or empty fetch can still be tried again at TTS_END once tts_expected is cleared: by played(), below for
+     * a job whose audio never began (it has no played()).
      * A stop (flush) during the wait for data counts as a stop even if the read then times out */
     if (job->reply && (job->failed || !job->fed) && !core_tts_flushing()) tts_streamed = 0;
     if (job->announce) {
         if (job->start_conversation && ok) core_restart_after();
         if (!began) { PB(b, 8); pb_uint(&b, 1, 0); send_va(VA_ANNOUNCE_FINISHED, &b); announcing = 0; announce_done(); }
     }
-    if (!began) { media_playing = 0; send_mp_state(); core_pipeline_finish(); atomic_store(&media_busy, 0); }
+    /* tts_expected before the pipeline's end, which may start the next run.  Left set, a reply that failed ahead of its
+     * audio (no answer, a 404, an MP3 stalled before its first frame) was lost: TTS_END took it for one still coming */
+    if (!began) { media_playing = 0; tts_expected = 0; send_mp_state(); core_pipeline_finish(); atomic_store(&media_busy, 0); }
     pthread_mutex_unlock(&core_lock);
     if (began) core_tts_end();          /* played() below finishes the job once the audio is out */
     free(job);
@@ -1937,8 +2142,8 @@ static void cancel(void)
     /* A streamed reply can be on its way already (tool calls can follow its first words).  The fetch may be waiting on
      * Home Assistant: cut its socket, and let go of it here, or the job would hold media_busy until it notices and
      * refuse the next run's reply (the gap is enough when that comes at once: seen in CI).
-     * The reply's job only: tts_expected outlives a reply that never played (its fetch failed, or it was refused as
-     * busy) until the next run starts, and an announcement or media let go of here, its audio begun, would have no
+     * The reply's job only: tts_expected outlives a reply that was refused as busy or stopped before its audio
+     * (media_stop_early) until the next run starts, and an announcement or media let go of here, its audio begun, would have no
      * Q_STOP and so no VoiceAssistantAnnounceFinished: Home Assistant's announce call would wait its 5 minutes.  No
      * path reaches that today (every cancel() during an announcement follows a start_run(), which clears
      * tts_expected); kept from it whatever comes (issue #383) */
@@ -2025,7 +2230,13 @@ static void on_event(const unsigned char *p, const unsigned char *end)
         if (!tts_expected && !tts_streamed && tts_url[0]) {
             tts_expected = 1; core_mic_off();
             /* Busy: leave it to TTS_END if the other media has finished by then */
-            if (media_start("", tts_url, 1, 0, 1, 0) == 0) tts_streamed = type == EV_INTENT_PROGRESS;
+            if (media_start("", tts_url, 1, 0, 1, 0) == 0) {
+                tts_streamed = type == EV_INTENT_PROGRESS;
+                /* the second fetch of a reply whose first failed: that one ended the pipeline.  Idle, a wake word or the
+                 * button would start a run beside the fetch (main.c trigger) and the reply play into it; thinking, they
+                 * cancel it.  A fetch that fails again ends in idle (media_thread) */
+                if (core_local_wake && core_state() == IDLE) core_set_state(THINKING);
+            }
         }
         break;
     case EV_RUN_END:
@@ -2253,6 +2464,9 @@ static void send_all_settings(void)
         send_setting(KEY_BT_OUT_SEARCH); send_setting(KEY_BT_OUT); send_setting(KEY_BT_OUT_STATUS); send_setting(KEY_BT_OUT_DELAY);
         for (int k = KEY_WIFI_MOTION_ON; k <= KEY_WIFI_MOTION_SENS; k++) send_setting(k);
         send_setting(KEY_WIFI_SIGNAL);
+        send_setting(KEY_CLOCK_ON); send_setting(KEY_CLOCK_LEVEL);
+        send_setting(KEY_CLOCK_MODE); send_setting(KEY_CLOCK_TIMERS); send_setting(KEY_CLOCK_AUTO);
+        send_setting(KEY_CLOCK_12H);
         for (int k = KEY_ULTRASOUND_MOTION; k <= KEY_ULTRASOUND_SENS; k++) send_setting(k);
         send_setting(KEY_AMBIENT_TEMP); send_setting(KEY_AUDIO_JACK);
         send_setting(KEY_UPDATE); send_setting(KEY_WHISPERED); send_setting(KEY_WAKE_ENGINE); send_setting(KEY_MWW_DEPRECATED);
@@ -2343,6 +2557,7 @@ static int handle(unsigned type, const unsigned char *p, size_t len)
                                        else if (f.field == 1 && f.v == KEY_RESTART) core_reboot("Home Assistant's button");
             else if (f.field == 1 && f.v == KEY_TIMER_STOP) core_alarm_stop("Home Assistant's button");
             else if (f.field == 1 && f.v == KEY_DROPIN_END && listed(KEY_DROPIN_END)) dropin_hangup("Home Assistant's button");
+            else if (f.field == 1 && f.v == KEY_BT_LEAVE && listed(KEY_BT_LEAVE)) a2dp_leave();
             else if (f.field == 1 && f.v == KEY_PHONE_END && listed(KEY_PHONE_END)) hfp_hangup("Home Assistant's button");
             /* the call's audio here opens the Echo's microphone: from Home Assistant itself only, as Drop In */
             /* (switching answers a waiting call: the same) */
@@ -2419,6 +2634,11 @@ static int handle(unsigned type, const unsigned char *p, size_t len)
             break;
         }
         free(lines);
+        if (key == KEY_CLOCK_SHOW && listed(KEY_CLOCK_SHOW)) {           /* text for a moment or for good (display.c) */
+            char e[120];
+            if (display_show(args[0], ints[1], e, sizeof e)) fprintf(stderr, "clock display: %s\n", e);     /* (says where, not the text) */
+            break;
+        }
         if (key == KEY_RING_LEDS && listed(KEY_RING_LEDS)) { ring_leds_from(colors, nc); break; }
         /* a plugin's action (4.10): from Home Assistant itself, the keyed link, as Drop In's */
         if (PLUGIN_KEY(key)) {
