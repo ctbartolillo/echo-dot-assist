@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Turns Amazon Echos into Home Assistant voice satellites. Supported so far: Echo Dot 3 (2018, `donut`, Fire OS 6574.1 /
 `donut_puffin` NS65741 only); the repo is laid out for more models (`devices/`, see "Models" below; the Echo Input, `cupcake`: donut's
 platform with the Shows' Android software, one LED, no speaker, running on one, `docs/re-cupcake.md`; the Echo Dot 4,
-`brownie`: the Echo 4's platform with the Dot 5's storage and boot chain, from the firmware, running on three Dot 4s, rooted from stock by gamer-firebreak's whole route with the layer, the basic functions tried and working; its guided setup shares `scripts/lib/firebreak.sh` with the Dot 5's). Amazon's audio front end (`mixer` daemon + `libasp`: AEC, beamforming, mic calibration) and wake word engine
+`brownie`: the Echo 4's platform with the Dot 5's storage and boot chain, from the firmware, running on three Dot 4s, rooted from stock by gamer-firebreak's whole route with the layer, the basic functions tried and working; its guided setup shares `scripts/lib/firebreak.sh` with those of the Dot 5, `cannoli`, the one with clock, `cheesecake`, and the Echo 4, `laser`). Amazon's audio front end (`mixer` daemon + `libasp`: AEC, beamforming, mic calibration) and wake word engine
 (`libpryon.so`) stay; the Alexa client `PuffinApp` is replaced by `hassmic`, a C daemon that is a client of the mixer
 through the reverse-engineered C API of `libmixerAPI.so` and speaks the ESPHome native API (default) or Wyoming.
 
@@ -90,6 +90,7 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
                                              # (ZIGBEED=<binary> tries another build)
 .venv/bin/python tests/fake_zigbee_rejoin.py  # sleepy devices that rejoin without the network key (scripted frame by frame): the
                                              # response, then the key, each at its poll; coordinator and router
+.venv/bin/python tests/fake_instance.py       # a second hassmic on one state folder ends with 75, --version, main.sh's loop
 .venv/bin/python tests/fake_log_detail.py     # the log's detail off again by itself (settings.c settings_log_tick):
                                              # this boot's deadline, another boot's by the wall clock, none, no clock
 .venv/bin/python tests/fake_ha_end.py         # the end of a request heard on the Echo (micend.c): a talker, dishes as loud
@@ -99,6 +100,9 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
                                              # a level, so its tail is looked for as on a device)
 .venv/bin/python tests/fake_ha_wake_sound.py  # the wake sound as a select: Off, On, Automatic (wakeauto.c: the sound only
                                              # when nothing is said within 1 s of the word), runs judged by what HA got
+.venv/bin/python tests/fake_ha_pause.py       # "Wake word in the request" and a pause after the word (pausemove.c): the
+                                             # pause shortened in order, one breath as said, neither off nor with
+                                             # WAKE_WORD_AUDIO (HASSMIC_FAKE_WAKE_PHASE: the word's place in the loop)
 .venv/bin/python tests/fake_ha_wakealign.py   # the wake word's end by the aligner (wakealign/): the file per language spoken,
                                              # one too slow (HASSMIC_FAKE_ALIGN_SLOW) or busy goes by the level, the
                                              # speaker adaptation in use and saved (a German "Alexa", timed per loop)
@@ -321,6 +325,8 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
                                              # (one client at a time: hassmic keeps one connection), drawn again after ledcontroller
 .venv/bin/python tests/fake_ha_ring_live_acs.py # the light ring live there: frames into hassmic_live through the shim,
                                              # set once, unset for the Echo's own and mute, set again after ledcontroller
+.venv/bin/python tests/fake_ha_offline_ring.py # the ring while Home Assistant is away (main.c offline_tick, setting
+                                             # offline_ring; HASSMIC_OFFLINE_MS): the wait, other patterns first
 .venv/bin/python tests/fake_ha_clock.py       # the clock display (the Echo Dot 5 with clock) against build/hassmic-host-clock:
                                              # entities, clock_show, levels, timers, a restart, none without root's files
 .venv/bin/python tests/fake_ha_bt_proxy.py     # the Bluetooth proxy switched off and on (issue #152): device info, scan,
@@ -519,6 +525,22 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   `kw_begin`/`kw_end` of the last detection; mww's begin is its end - 1 s); micend counts from the tail's end
   (`talker_from`); `core_transcript` drops a leading wake phrase ("Alexa, stop" = "stop"), and the wake word alone
   ends the run quietly as "nothing said" would have.
+  A pause after the word with it (`pausemove.c`, issue #349; not where Home Assistant takes the word's length, below):
+  HA's VAD takes the word for the command's start and the pause for its end, so the stream as HA gets it (`mic_out`)
+  is shortened in the pause, never reordered: per 10 ms of the ring a confidence that it is voice (main.c
+  `pause_conf`: the level against `pause_lo_db` = 3 dB under the line, 100 at 6 dB over it, or Amazon's VAD bucket
+  (`ring_vad`: 0/50/80/100) where higher; the line the room's floor + 6 dB, the floor the quietest 10 ms of the 1.5 s
+  before the replay (`ring_floor`: digital silence skipped, -75 dBFS at least; not micgain's, the last request's), never
+  within 23 dB of the word's level (`PAUSE_UNDER_WORD`); a frame the ring lost 100; our sounds `PAUSEMOVE_OWN`, voice:
+  kept and ending a pause, so the wake sound On (in the pause) leaves it as it was; Automatic's, for which Home
+  Assistant gets silence (`wake_auto_quiet`), 0: shortened through it, `pausemove_extend` to 5 s past its start), an envelope (the most confident frame from 200 ms before to 250 ms after, eased
+  over 50 ms beyond: a fading end, a soft onset kept whole), frames kept at (envelope / 50)^2, whole 10 ms frames left
+  out, an equal-gain 5 ms crossfade at each join; 300 ms looked ahead; only a quiet run that begins from 0.4 s ahead
+  of `talker_from` (the aligner answers with the pause's middle, `PAUSEMOVE_BACK`) to 0.2 s after it (`PAUSEMOVE_LOOK`:
+  the room after a one-breath command is the request's end; past it nothing), ended by 3 frames of voice, at most 2.5
+  s after the word (Automatic's sound: longer); measured on the corpus, pausemove.h, PLAN.md); `heard_end` flushes, `mic_stopped` drops; samples
+  counted from the replay's start, so earsup's dropped audio, the ring's overrun and a mic setting changed mid-run
+  (`mic_begin` again) flush first (`pause_break`); `HASSMIC_PAUSE_MOVE=0` off, `HASSMIC_FAKE_WAKE_PHASE` (tests: SIGUSR1's word at a place in the looped capture).
   Home Assistant's wake word audio (2026.12): the voice assistant feature `WAKE_WORD_AUDIO` (1 << 7, local wake words
   only, `proto_esphome.c` `va_features`), and while Home Assistant subscribed with that flag (`va_wake_audio`,
   `proto->wake_audio_wanted`) every wake word run is `replay_whole` and starts at once in `pipeline_start` (`told`,
@@ -532,7 +554,8 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   its own, appended to `core_wake_events`).  The setting
   alone streams as before (aioesphomeapi passes the bytes only to such a subscriber).  Tests: `fake_ha_esphome.py`
   (`wake_word_audio=True`), `fake_ha_esphome_buttons.py` (`rejected`).
-  `wakeauto.c` (setting `wake_sound` off/on/auto, issue #313; a switch until 2026-12-07, HA's entity now a select):
+  `wakeauto.c` (setting `wake_sound` off/on/auto, issue #313; auto the default since 2026-12-31, saved settings keep
+  theirs; a switch until 2026-12-07, HA's entity now a select):
   with auto a wake word's run starts without the sound (main.c `wake_sound_word`, armed in `pipeline_start`, started
   in `mic_begin` from `talker_from`; `-w remote`: in `core_remote_wake`), `send_out` feeds it the level as heard, 80 ms
   within 15 dB of the talker (or over the floor + 6 dB with the DNN VAD's yes) in the first `WAKEAUTO_WAIT_MS` = no
@@ -775,7 +798,7 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   where `board.sco` says (`sco_play`/`sco_cap`: PCM devices by name, found in /proc/asound/pcm as MediaTek's HAL does,
   `make unit-scoaudio`; `sco_route` controls, `bt_sco_cmd` the chip's PCM setup after every
   reset, MT7668: 0xfc72 03 10 00 4a), raw ALSA ioctls at 8 kHz (`pcm`: cannoli, donut, checkers; from the firmware
-  only, never run: cronos, crown, athena, cupcake: its bootloader, not its device tree, muxes the 2nd I2S), or biscuit's (and radar's, from the firmware)
+  only, never run: cronos, crown, athena (I2S3 out / I2S0 in, not its HAL's VOIP_Call_BT_*: issue #476), cupcake: its bootloader, not its device tree, muxes the 2nd I2S), or biscuit's (and radar's, from the firmware)
   BTCVSD `/dev/ebc` with the air's CVSD coded in `cvsd.c` (`ebc`; device.conf group media; the device closed by the
   last of its two threads: a free under a blocked write was a kernel oops and a reboot), or H4 type 3 on the PC
   (`hci`, `HASSMIC_SCO=hci`; `audio_sco_native()` 0 in audio_file.c).  Probes: `src/tools/scoprobe.c` (a
@@ -797,6 +820,11 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   applies the switches before the first lines (`settings_log_early`).  Tests set
   `HASSMIC_LOG_TOPICS=all` (tests/run.py, esphome_common.py, webclient.py, arbecho.py, the Makefile); a new test file
   that starts hassmic and reads detail lines without those helpers sets it too.
+- **One instance** (`instance.c`, issue #507): a record lock (fcntl) on `state/running`, taken in `main()` before anything is
+  touched (not for `-S`, `-G`, `-T`, `--version`); nothing else may open that file (the first close lets go of the lock).  A second
+  one waits 5 s, then exits `INSTANCE_EXIT` 75: `main.sh` tries again in 10 s, never a fast exit.  A holder stuck in the
+  kernel is passed over: root judges (`hm_look`, /proc is hidepid=2) and names it in `HASSMIC_STUCK` to the next start.  No satellite as
+  uid 0 (but with `HASSMIC_STATE` set: tests).  `make unit-instance`, `tests/fake_instance.py`.  `-V` is "leave the volume alone".
 - **State files** (`statefile.c`, issue #46): every file hassmic keeps or hands to root is written through
   `statefile_open`/`_commit` or `statefile_write` (temp file, fsync, rename, fsync of the folder): `/data` is ext4,
   a rename without them can reach the flash before the data, and a hard reset left empty files (#36). New writers too.
@@ -1855,7 +1883,9 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   of the library: `has` lines (a design in one pack at most) and `use` lines naming only those (version 2,
   `pack_normal`); shared with their designs inside (version 1: the page's `.ringpack` and copies).  The page: ring.js.  Every pattern of the core goes
   through `led()` -> `ring_set`/`ring_unset`, which knows from each file how long it shows; while one does, HA's light
-  is off.  The Echo Show's band (`ring_band.c`) has the same slots and draws designs itself, flattened and never
+  is off.  Home Assistant away (main.c `offline_tick`, setting `offline_ring`, off; slot `offline`, stock's
+  `anim_start_error_looping`): only while nothing else of the Echo's own shows; `led()` takes it off before any other
+  pattern (`led_mu`, after `core_lock`), the tick puts it back.  The Echo Show's band (`ring_band.c`) has the same slots and draws designs itself, flattened and never
   turned (band position p = LED p + 5: the talker's pair in the middle): Apply needs no root there
   (`ring_designs_live`), and `ring_stock` gives the page the band's own patterns as files.  Every ledctrl call (patterns and brightness) goes through `ledq.c` (issue #40): one at a time, in order,
   each waited for, in its own thread (started together, an unset can overtake its set and leave the pattern on);

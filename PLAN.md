@@ -1595,7 +1595,11 @@ Run in this order. Each step says what it proves.
       read as before, an older build refuses "auto" for that line only; `1`/`0`/`true`/`false` still taken.
       On the Dot 4 (2026-12-07, first try): every run with the sound ended "nothing said" 1.6 s after it: its echo
       (the gain holding the talker's +20 dB over it) passed Home Assistant's VAD as speech, then its 0.7 s of quiet
-      ended the run.  "on" never shows it, its sound falls in the lead-in's 800 ms, which that VAD cannot hear.  Now
+      ended the run.  "on" was thought safe (its sound in the lead-in's 800 ms, which that VAD cannot hear): wrong, the
+      lead-in goes out ahead of the sound.  2026-12-31, Home Assistant's classes on issue #82's Dot 2 recording with a
+      pause, cut 1.2-1.5 s in (after the sound), then a synthetic room at -55/-45/-35 dBFS: 8 of 12 ended 1.8-2.1 s
+      after the lead-in, as issue #248's logs (1.5-2.2 s) and probably discussion #411; the sound silenced, none.  So
+      auto is the default since then (saved settings keep theirs).  Now
       Home Assistant gets silence while the sound "auto" played is in the audio (`wake_auto_quiet`, the sound's span
       in `sound_in` to 250 ms past its end); people speak once it has played.
       The word's tail (2026-12-09, a reporter's micAsr, German "Alexa" from 3 m, talker -50, floor -69 dBFS, 12
@@ -1648,6 +1652,98 @@ Run in this order. Each step says what it proves.
       off, 4096: the 128 ms, and the block in hand comes out as one 1600-byte chunk that passes for the first live one),
       `fake_ha_esphome_timers.py` ("Alexa, stop." stops a ring), `micend_test.c` (the word sent too, a 1 s wait, the
       command: ends after it; counted, it would end in the wait).
+      A pause after the word (2026-12-12, issue #349, `pausemove.c`): Home Assistant's VAD (assist_pipeline vad.py,
+      `VoiceCommandSegmenter` on pymicro-vad) takes the word for the command's start (0.3 s of speech over 0.2), and in
+      the command it ends on 0.7 s of silence summed (the count is reset only by 1 s of speech without a gap), the
+      command at least 1 s: "Alexa", ~0.9 s or more of pause, ended; STT got "Alexa", `no_speech`.  Home Assistant
+      skips the word itself only while subscribed with WAKE_WORD_AUDIO (above), i.e. with voice_support's check, which
+      few have.
+      First built as a reorder (the pause's middle sent ahead of the word, 2026-12-11, never committed); the
+      maintainer's question (a speed ramp, by how sure the Echo is that it is voice) replaced it: the pause is
+      shortened in place, nothing moves.  Built: `pausemove_start` at the run's first audio (`mic_begin`, armed by
+      `pipeline_start` where `replay_whole` and not `start_held`; only with the word's level, so not the PC's plain
+      SIGUSR1), the stream as Home Assistant gets it (after the gain, `mic_out`) held 300 ms (the look ahead).  Per 10
+      ms of the ring main.c `pause_conf` says how sure it is that it is voice, 0..100: the level from 3 dB under the line
+      (0) to 3 dB over it (100), the line the room's floor + 6 dB (the quietest 10 ms of the 1.5 s before the replay,
+      `ring_floor`: micgain's is the last request's, maybe in a louder room, and under noise reduction's; digital
+      silence skipped, -75 dBFS at least) and never within 23 dB of the word's level (`PAUSE_UNDER_WORD`: a TV, music's
+      echo or talk before the word put the line where soft onsets lie; the Shows have no VAD bits); Amazon's DNN VAD
+      where higher (`ring_vad`, its 4 buckets as 0/50/80/100); a frame the ring lost 100; our sounds `PAUSEMOVE_OWN`
+      as voice (100): kept, with the margins, and ending a pause (an independent review found the earlier rule, the
+      first frame after the sound, cut a command that ended under it: "Alexa Licht" with "an" under the sound; and a
+      run carried across the sound delayed the end by up to 1.9 s; sweep of the final rule: 0 cuts in 379,176
+      combinations of word end -100..+200 ms, sound place and length, command place).  pausemove.c: an
+      envelope, the most confident frame from 200 ms before to 250 ms after (`BEHIND`, `AHEAD`; the reorder's margins,
+      measured), eased over 50 ms beyond; at envelope >= 50 a frame goes as it was, under it (e / 50)^2 of the frames
+      go (25: 1 in 4, 0: none), whole 10 ms frames left out, an equal-gain 5 ms crossfade at each join (a constant stays
+      constant).  Only a quiet run that begins from 0.4 s ahead of `talker_from` (`BACK`: the aligner's answer is the
+      pause's middle) to 0.2 s after it (`LOOK`: the room after a one-breath command is the request's end, and
+      shortened Home Assistant's end would come as much later), ended by 3 frames of voice (`ONSET`), at most 2.5 s
+      after the word (`SPAN`).  `heard_end` flushes before `proto->end`; `mic_stopped` drops.  Samples are counted from
+      the replay's start: earsup's jump (`earsup_dropped`), the ring's overrun in `tx_pump` and a mic setting changed
+      mid-run (`mic_begin` again: earsup and RNNoise start anew) flush first (`pause_break`).
+      Measured (pausemove.c under a driver, the level alone: no VAD, stricter than a Dot; 2026-12-12):
+      - The chain's own answers (build/corpus-eval/results.json: stock Pryon, the aligner, `talker_from` as the Echo
+        has it; corpus_eval's room, 50 ms reverb, speech -30, room -58), `LOOK` swept:
+        | LOOK | pauses (1427, stretched by 0.8 s) shortened | median removed | inside a word | nearest word / command | one breath (2776) shortened |
+        |---|---|---|---|---|---|
+        | 100, 150 ms | 1220, 1228 | 360 ms | 0 | 120 / 109 ms | 3 |
+        | 200 ms (built) | 1233 | 360 ms | 0 | 120 / 109 ms | 3 |
+        | 250 ms | 1293 | 400 ms | 0 | 120 / 109 ms | 11 |
+        | 300 ms | 1322 | 430 ms | 0 | 120 / 109 ms | 26 |
+        The 3 one-breath ones ("Okay Nabu off.", "Okay Nabu on.", "Hey Mycroft off."): `talker_from` after the
+        command, the room after it shortened, Home Assistant's end up to 2.48 s later; nothing cut.
+      - The 2013 comma requests and 1945 said in one breath, the pause stretched by 0.8 s, speech -26, room -55, the
+        word's end as found = MFA's + an offset (MFA's word boundaries: "word side" from MFA's end):
+        | reverb, end found | pauses shortened | inside a word | nearest word / command | one breath shortened (max) |
+        |---|---|---|---|---|
+        | 50 ms, -0.15 s | 378 | 0 | 50 / 155 ms | 0 |
+        | 50 ms, 0 | 1997 | 0 | 50 / 105 ms | 0 |
+        | 50 ms, +0.2 s | 2013 | 0 | 50 / 105 ms | 73 (1.79 s) |
+        | 50 ms, +0.35 s | 2013 | 0 | 50 / 105 ms | 193 (2.06 s) |
+        | 100 ms, -0.15 s | 18 | 0 | 200 / 165 ms | 0 |
+        | 100 ms, 0 | 673 | 0 | 200 / 135 ms | 0 |
+        | 100 ms, +0.35 s | 1499 | 0 | 200 / 105 ms | 98 (1.81 s) |
+        The 50 ms on the word's side is one request whose MFA end lies before its reverb tail.  +0.2 s and more for
+        a one-breath request is past the chain's p95 (+180 ms; above: 3 of 2776).  With 100 ms of reverb the word's
+        tail stays over the line past `LOOK` and fewer pauses are shortened: those go as before (not cut, not saved).
+      - Home Assistant's own VAD (HA's classes, build/ha-venv 2026.12) on 100 random comma requests, the pause made
+        0.2..1.2 s of silence, room -55, 50 ms reverb, the 800 ms lead-in, the word's end found exactly and 0.3 s late
+        (the same both), cut = ended before the command was over:
+        | pause | as sent before: cut | shortened: cut | timeout | median removed |
+        |---|---|---|---|---|
+        | 0.2 s | 0 | 0 | 0 | 0 |
+        | 0.5 s | 0 | 0 | 0 | 0 |
+        | 0.8 s | 9 | 0 | 0 | 205 ms |
+        | 1.2 s | 62 | 0 | 0 | 605 ms |
+      Not measured: a room whose noise swings over 6 dB (a TV): less is shortened there, not more; a room at -47 (21
+      dB under the talker): nothing (the cap), the request ends as before; reverb over 100 ms; Amazon's VAD (only
+      raises confidence: shortens less).  `HASSMIC_PAUSE_MOVE=0` off.  Log `wake word in the request: the pause after it
+      shortened by N ms` / `no pause after it to shorten`.  Tests: `make unit-pausemove` (25),
+      `tests/fake_ha_pause.py` (`HASSMIC_FAKE_WAKE_PHASE`: SIGUSR1's word waits for its place in the looped capture).
+      LIMIT: the wake sound On (the default until 2026-12-31) starts 0.2-0.3 s after the word, in the pause: such a pause is left as it
+      was (sweep: pauses >= 0.6 s shortened 2100/2100 without the sound, 30681/80724 with it, only where it comes late:
+      an arbitration round, Automatic).  Its echo does not keep Home Assistant's VAD from ending: #349's commenter's
+      log (sound On or Off, not Automatic) ended 0.84 s after the word.  The level cannot tell the sound's echo from a
+      talker under it; next: record on a Dot what Amazon's DNN VAD (afemeta) says under the wake sound alone and with
+      speech over it, and shorten the sound's frames only where it says no voice (the Dots; the rest as now).
+      On main since 2026-12-31, with Automatic's sound: its frames are silence to Home Assistant (`wake_auto_quiet`), so
+      `pause_conf` says 0 there and the pause is shortened through it, `pausemove_extend` to 5 s past the sound's start
+      (`PAUSE_AFTER_SOUND`; else 2.5 s after the word).  Home Assistant's own VAD on 100 comma requests (the level alone,
+      room -55, the word's end exact, 0.9 s of silence from 1.0 s after the word where the pause is over 1 s), cut =
+      ended before the command was over; "branch" = the sound as voice:
+        | pause | as sent before | branch | now | median left out |
+        |---|---|---|---|---|
+        | 0.5 s | 1 | 1 | 1 | 0 |
+        | 0.8 s | 6 | 2 | 2 | 205 ms |
+        | 1.2 s | 79 | 69 | 1 | 1310 ms |
+        | 1.6 s | 79 | 79 | 2 | 1295 ms |
+        | 2.4 s | 79 | 79 | 2 | 1810 ms |
+        | 4.0 s | 79 | 79 | 2 | 3405 ms |
+      At 1.2 and 1.6 s the command begins under the sound, and what is said there is silence to Home Assistant (so before
+      as well): 33 and 3 of 100 found no end of the request, nothing of a short command being left.
+      Open: an end-to-end A/B through real STT, a run on an Echo; the sound On (above).  Whisper detection still gets the
+      ring as it was (it is not Home Assistant's VAD).
 - [~] Home Assistant's wake word audio (2026-12-08; Home Assistant 2026.12, ESPHome API `VoiceAssistantFeature`
       `WAKE_WORD_AUDIO` 1 << 7). Home Assistant subscribes with the flag of that name (`SubscribeVoiceAssistantRequest`
       field 2, 8) only while its `voice_support` (labs "next generation voice" and the Voice support app) can verify every
@@ -1704,6 +1800,26 @@ Run in this order. Each step says what it proves.
       that a subscribe follows at once (no request lost; needs a deadline the blocking readers do not have, and rests
       on HA keeping the run on the entity).  `fake_ha_esphome_buttons.py`: the abort told, the run's STT_START and its
       RUN_END after the next start dropped, the next run ended by its own events
+- [x] ESPHome, a reply interrupted (#493, 2026-12-29). Playback can end before Home Assistant sends the reply's
+      `RUN_END`. If the Echo has already asked for another run, that event closed its microphone and aborted the run.
+      `proto_esphome.c` remembers the outstanding end until it arrives or the new run starts. PC test
+      `fake_ha_esphome.py`: a wake word during a three-second reply, the old end before the new `RUN_START`, then live
+      microphone blocks. Also a streamed reply that asks a follow-up question. Before, both got a stop and an abort.
+      The same with `-w remote` (`fake_ha_remote_followup.py`: the reply over, a question back, the button; before, the
+      new run was stopped or a second one asked for). Until that end everything Home Assistant says is the old run's and
+      is dropped, an error and a question back too: its `_cancel_running_pipeline` waits for the old run's end before
+      the new one starts (read in 2026.12.0). Not tried on an Echo yet
+- [x] ESPHome, a run left before its `RUN_START` (2026-12-29, found in the review of #494). Cancelled, the next asked for
+      at once: the first one's late `RUN_START` ended the wait (`cancelled` 2) as if it were the second's, and its
+      `RUN_END` stopped the second (with `-w remote` its `STT_START` also set the ring listening). No event names its
+      run. Home Assistant 2026.12.0 (`assist_pipeline/run.py`): an aborted run sends `RUN_START`, its stages' starts and
+      `RUN_END`, or nothing if it had not begun. So `runs_left` counts the runs left unseen, and that many that end
+      without a word are dropped. Home Assistant also ends the current run like that, for an announcement
+      (`_cancel_running_pipeline`; with do not disturb nothing plays here): no `RUN_START` within 3 s of a dropped end
+      and it was the current run's (`tick`). The first version had no such limit and left `-w remote` deaf (its review).
+      Known limit: one of them that failed by
+      itself (an `ERROR` in the same moment) still passes for the new run's. PC tests `fake_ha_esphome_buttons.py`,
+      `fake_ha_remote_followup.py`. Not tried on an Echo yet
 - [~] End of request heard on the Echo (issue #66, 2026-10-28; experimental, setting `end_of_request`, off by default;
       `micend.c`). Reporter (Dot 2, busy kitchen, Scribe v2): "Alexa, next" came out as "Next. Eat some food please
       Now", capture 3.58-5.78 s; four of five runs that evening had others' talk after the command. HA's VAD ends on
@@ -3421,10 +3537,15 @@ Run in this order. Each step says what it proves.
       donut and checkers
       with hassmic's HFP (their paths measured only Echo to Echo); cannoli's microphone towards the phone unmuted (the
       trial's -67 dBFS: it was muted, zeros as meant); the phone's voice assistant (AT+BVRA: its audio link is refused
-      without a call now, by design); radar (ebc), cronos, crown (pcm, checkers' links) and athena (pcm by name: its
-      link table not read) set from their firmware, never run; cupcake donut's path (its bootloader's GPIO table muxes
+      without a call now, by design); radar (ebc), cronos, crown (pcm, checkers' links) set from their firmware,
+      never run; athena: below; cupcake donut's path (its bootloader's GPIO table muxes
       the 2nd I2S, its device tree does not), never run; rejecting a waiting call from the Echo (AT+CHLD=0: none of
       its controls does it yet).
+      athena (issue #476, 2026-12-31): on a user's unit calls rang and were rejected, an answered one was garbled noise:
+      the HAL's VOIP_Call_BT_* drive the DAI BT / MRG interface, which no pin state of its device tree selects.  Now
+      I2S3DL3_PLayback / I2S0VUL2_Capture with Audio_I2S0_I2S3_4pin, the pins its device tree does mux (docs/re-hfp.md
+      "The Echo Show 8 2nd gen's pins"; from the firmware).  Open: never run; its /proc/asound/pcm to be added to
+      testdata/hfp; the first of the user's two calls ended within a second of the answer, not explained.
       A real phone (2026-11-25/26, a user's Echo Dot 5 with a Redmi 12C, issue #233): SLC with features 0xf67, mSBC,
       downlink clean (e.g. 4831 frames in, 4827 played, 0 lost, 0 late); the uplink (micAsr, the call's gain and gate)
       heard but quiet from across the room, clearly better at 30 cm, WhatsApp worse than a cellular call; noise
@@ -4886,6 +5007,14 @@ Run in this order. Each step says what it proves.
       the clock 59.3 s later, not at once; the drawer 60 s while out, held again closed; a paused music page dark 60 s
       after the last touch.  `service call power 12` answers `00000000 00000001` / `00000000` there, and a
       userActivity leaves a dark screen asleep.
+- [~] Echo Show: the date's language apart from the one spoken (2026-12-30, issue #496, PR #501).  Setting
+      `date_language` ("Date language", Screen > When idle; auto = as `speech_language`): screen.c's `lg` takes it
+      before `core_speech_language`; the aligner never reads it.  Its choices are lang.c's languages: no Japanese (no
+      kanji in Roboto).  Why: Portuguese has no aligner sounds (build.sh: MFA's model is a 2.0 one), and the reporter's
+      "Alexa" is found with Spanish ones (3 recordings: -90 to +100 ms of Pryon's end, with English ones about
+      -1170 ms), so "Language you speak" stood on Spanish and the date with it.  Checked on the PC:
+      `fake_screen_words.py`.  Open: seen on an Echo; whether Spanish sounds should be Portuguese's default (more
+      voices needed).
 - [~] Echo Show: the idle screen by Wi-Fi motion (2026-11-15, asked for: idle only after X minutes without motion,
       the screen on again when someone moves).  Settings `screen_motion_keep` ("Motion keeps the screen on") and
       `screen_motion_wake` ("Motion wakes the screen"), both off, in screen.c, listed where `wifimotion_present`, the
@@ -5092,9 +5221,17 @@ Run in this order. Each step says what it proves.
       The plugin's default "Automatic" tries CAMCORDER first and keeps what opens, so it fails here.  Done: setting
       `kiosk_mic` (settings.c, off by default, page only, not exported); main.sh `kiosk_perm`/`kiosk_perm_sync`
       grant or revoke RECORD_AUDIO from state/config (revoking ends the app).  Not done: the mechanism behind the
-      silent sources; the same on crown and checkers (Android 7.1.2, where audio_android.c's header expects a newer
-      recorder to take the input from an older one); the Voice pipeline's level and noise (a recording from
-      VOICE_COMMUNICATION next to hassmic's).
+      silent sources; the same on crown, cronos and checkers (Android 7.1.2: next entry); the Voice
+      pipeline's level and noise (a recording from VOICE_COMMUNICATION next to hassmic's).
+- [~] Kiosk Satellite's microphone on Android 7.1 (2026-12-30, issue #492, PR #504): on cronos a doorbell plugin's
+      VOICE_COMMUNICATION recorder never started (`AudioRecord: start() status -38`), refused by Fire OS's policy beside
+      hassmic's VOICE_RECOGNITION (startInput_fosExt_allowMultipleInputStreams, read in checkers' library; cronos' is
+      the same file, crown's differs in 16 bytes).  hassmic records on HOTWORD while `kiosk_mic` is on
+      (audio_android.c `hot_wanted`), not on athena, where the app records beside VOICE_RECOGNITION (above).  From the
+      firmware only: open, on a cronos, the plugin's talk with the wake word beside it, and the wake word on HOTWORD
+      over days.  A call of hassmic's own while the app records takes the assistant's microphone (`callmic_open`).
+      Where HOTWORD fails for the moment it is never given up while `kiosk_mic` is on: again after 10 s, from the third
+      failure in a row on after 20 s doubling to 10 min, at once where VOICE_RECOGNITION delivers nothing (the app records).
 - [x] Kiosk Satellite review fixes (2026-11-01, PR #76): `app/AmazonWebView` stays on checkers and cronos (the only provider;
       checkers had none); `kiosk_tick` replaces once-per-boot: install, reinstall and an ended app handled within 10 s
       (`mResumedActivity` is hassmic-home), one open a minute; `kiosk_camera` (off); `board.kiosk` instead of the band for the
@@ -5549,6 +5686,32 @@ Run in this order. Each step says what it proves.
       and `hassmic-host-screen` (one cc over ~100 files was 42 s each, one file after another; `make -j4 host-tests`
       22.6 s, binaries byte for byte the old ones), and `ci-root/` in the Actions cache per runner image (apt 15 s at
       the median, 242 s at worst).  act: both the miss and the hit (no apt, the build against `ci-root/` alone).
+
+- [x] CI's reruns (2026-12-30).  27 failed jobs in the runs of 2026-12-25 to 30, read one by one; the tests, not
+      hassmic, but for `bt-reconnect` below.  Fixed on main before: wake-sound-auto (3), plugin_broker's worker, plugins-community's login, two of
+      unit-ringlive's.  Pull requests' own, fixed there or not seen on main: setup_firebreak (2), plugins-sync (2),
+      dropin, esphome-timers.  The rest, each fixed in its check: `ring-live` counted kicks at 80
+      where their tops, by the frames' phase against the beat, begin just under it (twice; now a rise over 60 after a
+      fall under 30); `ring-live-acs` asked for the light's colour where the design's was meant (FF3700, not FF3800:
+      it passed on the picture before and failed when the design was quick); `plugins-net` wrote twelve values while
+      its bucket got one back a second (now until one is refused); `hfp` connected before the port was open;
+      `zigbee` took the last run's socket for the new one's, and its failure then hung for 300 s on zigpy's database
+      thread; `arbitration` read a log line that came after what it waited for; `web`'s press came at the very end of
+      the quiet time it was to extend; `arb-ringstop`'s limits had no room for a late datagram; unit-display looked
+      right after a minute changed or before the dot; unit-ringlive's fade and unit-ring_band's second frame had fixed
+      times.  unit-http's `localhost.` is the system resolver's to
+      answer, and once it did not (asked again now).  Common to several: CI's `/tmp` is a disk, a PC's often a tmpfs, so files synced one after another cost
+      seconds there only: a tmpfs in CI too now.  unit's timed tests run after the compiling ones.  One 503 from
+      GitHub as setup-uv read its versions: `.github/actions/uv` asks up to three times.  Not explained: sendspin-9's
+      drift +72.7 ppm where -15 is usual (once, 2026-12-25), and unit-ring_band's failure did not come back with
+      syncs slowed to 0.6 s; if it does with the 20 s frame, look at `rd_apply`.
+      `bt-reconnect` failed once here with twelve tests at a time, and that was hassmic's own (`a2dp.c`): `src_paging`
+      was set after `hci_cmd` had returned, which handles what arrives with the command's status, so a page's end read
+      in the same go was missed and nothing was paged for `PAGE_MS` (15 s).  The speaker's `out.paging` was the same
+      with no time limit at all, the cancel's `src_cancelled` too; all three are set before the command now.  The test
+      sends status and end in one write (failed every time before), for the speaker and the cancel too.  Review found two things
+      that order brought: a page that had ended by itself as the cancel went out passed for a cancelled one (now by its
+      status, 0x02), and a speaker connecting by itself as it was paged was secured at once in place of after 1.5 s.
 
 ## Cannoli local port — 2026-11-13
 
@@ -7728,8 +7891,36 @@ them), and no Wi-Fi motion.
       the settings page on 28931 answering 200.  The daemon in `u:r:hassmic:s0` (uid 5100), plugrun in `su`, enforcing;
       at boot+130, 198 denials in all, none with hassmic's domain as source: 128 dbus-daemon searching hassmic's
       `/proc` entries, 16 `ifconfig`/`iwpriv` ioctls from su.  No `!!` line in that boot's log.
-- [ ] From the layer: a voice request, setup from a phone on a unit without a setup, the settings page's Amazon
-      downloads, and `stock` after it; and on an Echo 4 never rooted before (its stock U-Boot starts the TWRP).
+- [ ] From the layer (voice works: the guided setup, below): setup from a phone on a unit without a setup, the
+      settings page's Amazon downloads, and `stock` after it; and on an Echo 4 never rooted before (its stock U-Boot starts the TWRP).
+- [x] **Guided setup** (2026-12-29): `devices/laser/setup.sh` on `scripts/lib/firebreak.sh`, the steps cannoli's and
+      brownie's setups share, with `unlock --check` before the unlock (on a laser it also rehearses the rescue move: the
+      loader's `reboot`, the watchdog, the preloader's window caught again).  The shared steps call the Echo by the model's
+      `SHORT` and say its `TOOLS_NOTE`, `CHECK_NOTE` and `CHECK_HINT`.  Checked with stand-ins (`make
+      unit-setup_firebreak`) and in a dry run.
+      **First run on an Echo 4** (2026-12-29, a live Debian 13, adb 34.0.5), on NS6571/6199, U-Boot 2019.04-g0a0a16d: check
+      passed, TWRP went to slot B, then "Recovery command failed or its response was truncated", adb offline.  The wires:
+      `Protocol error` in adb's log on an xHCI and an EHCI port, -71 at one enumeration; `echo` 25 of 25, longer reads
+      broken anywhere from 22 KB to 959 MB.  `boot_a` was not 8349's: `firebreak stock --device laser`, 8 of 8 in 4m04s,
+      booted.  The unlock again: the backup, one `cat` of 1 GB, broke off at 959 and at 90 MB, and the next try refused
+      ("incomplete backup exists").  Backup made by hand in 16 MB pieces, each hashed on the Echo and repeated when it
+      broke (one break), in gamer-firebreak's format; it took it, and unlock and install went through: hassmic
+      2026.12.29.135241, self test passed, on the Wi-Fi.  Also by hand: USB autosuspend off, firebreak's cache on a USB
+      stick, adb reconnected, a wifi.conf there from before.
+      From that run (stand-ins only, not on an Echo): `link_holds` (256 MB read back) with TWRP up before the unlock and
+      after a stop, `unlock_why` in place of `UNLOCK_HINT` (it blamed another build for the broken link), `backup_aside`.
+      Added after it: `usb_awake` (offers USB autosuspend off, by hand in that run), and an end to every adb call of the link
+      test.
+      **Second run, on another Echo 4** (2026-12-29, the same PC, setup at 65eb7383): through without help, 7 of 7, on 8349
+      already, so no `stock`.  The unlock step took 10m56s: the backup in one stream 182 s, the image 228 s (firebreak's
+      cache on a slow USB stick), slot A 87 s; no adb protocol errors.  The wires' try failed once, the USB cable not
+      plugged in, and passed when repeated.  hassmic 2026.12.29.170005, self test passed, on the Wi-Fi.  Set beforehand:
+      autosuspend off, a wifi.conf, sleep blocked.  Nothing stopped, so the link test, `unlock_why` and `backup_aside`
+      did not run.
+      Not yet: any of these on an Echo, `usb_awake`'s question, the Wi-Fi typed in, a layer built here.
+      **Voice, sound, volume, buttons, the ring and Home Assistant** tried by the owner of those units afterwards and
+      working (reported 2026-12-29).
+      Better in gamer-firebreak itself: a backup read in pieces, and one that broke off started over.
 
 ## Thread and Zigbee — 2026-11-27
 
@@ -8293,6 +8484,10 @@ See `devices/cheesecake/README.md`.  The Echo Dot 5 with clock (C4E8S3): cannoli
       display mapped dot by dot and drawn by `display.c`.  Two more owners report it running (PR #322).
 - [ ] **The released layer** (`hassmic-cheesecake-overlay.zip`) put on a clock Dot by `firebreak unlock --device cheesecake
       --overlay`.
+- [ ] **Guided setup** (2026-12-30): `devices/cheesecake/setup.sh` on `scripts/lib/firebreak.sh`, with the 12 V warning
+      ahead of the wiring, `unlock --check` before the unlock (`step_check`, the library's now, brownie's before) and the
+      one-way upgrade of the launch firmware named before gamer-firebreak asks for it (`UNLOCK_NOTES`).  Checked with
+      stand-ins only (`make unit-setup_firebreak`).  Not yet: any run on a Dot; `--check` has run on no cheesecake.
 - [ ] **Not measured:** the volume curve (the Dot 2's stands in), Sendspin's latency (cannoli's value), Wi-Fi motion's
       module loaded on the Echo.
 - [x] **The other two LED drivers** (2026-12-26, from the firmware): `board.display_chips` lists LP5036, IS31FL3246 and
@@ -8457,3 +8652,56 @@ it without `core_lock`: a setting that is on could read as off meanwhile, and `s
 was gone, a NULL it did not expect. Never seen on an Echo. Now every asker gets a copy of a finished list.
 `make unit-settings_index` on a PC, four threads and the colour coming and going 1000 times: the old code missed a
 setting that is there at 4-7 % of the looks, the new one at none.
+
+## The ring while Home Assistant is away (2026-12-30, discussion #498)
+
+- [x] Setting `offline_ring` (off, exported, page only): stock's `anim_start_error_looping` after 60 s without a voice
+      assistant link (`main.c` `offline_tick`, every 200 ms; `HASSMIC_OFFLINE_MS` for tests).  In the firmware and the
+      layer config of all eight models with an LED ring or LED unpacked here; stock's `uxconfig.json` (donut) plays it with the
+      "cannot connect" prompt.  Three red pulses in 2.3 s, 0x28 to 0xFF, never dark.
+- [x] Taken off before any other pattern of the Echo's own and put back after it (`led()`, `led_mu`): the layers would
+      mix.  Slot `offline`, last in both `ring_slots`; the band draws it (`P_OFFLINE`), the face has its words, neither
+      wakes the screen or holds off its clock.
+- [ ] Not seen on an Echo yet, neither a ring nor a Show.  On a Show also measure the band's CPU time: it draws at 60
+      frames a second for the whole outage, with the screen dark too (as `setup-mode` does).
+- [ ] `tests/fake_ha_offline_ring.py` does not cover Home Assistant's light coming back, a design in the slot, or
+      Wyoming (tried by hand in review, they work).
+
+## A phone plugin's answer dropped by the kernel (2026-12-31, issue #508)
+
+- [x] Cause: `nf_conntrack_sip`, assigned by the kernel itself to flows to UDP 5060 (`nf_conntrack_helper` 1, the default
+      of 3.18 and 4.4).  A REGISTER makes an expectation for the Echo's SIP port; a message with SDP makes two, for the audio
+      port rounded down to an even one and the next.  The SIP plugin's ports are 28940 and 28941
+      (where no other plugin took them first): the same port twice, `-EBUSY`, `NF_DROP`, `send` answers EPERM.  On a
+      Dot 2 with plain datagrams (REGISTER, then INVITE with SDP; helper 1):
+
+      | SIP port | Audio port | To port | INVITE |
+      |---|---|---|---|
+      | 45060 | 45061 | 5060 | EPERM |
+      | 45100 | 45101 | 5060 | EPERM |
+      | 45070 | 45072 | 5060 | sent |
+      | 45081 | 45082 | 5060 | sent |
+      | 45090 | 45091 | 5062 | sent |
+
+- [x] `lockdown.sh` `helper_off`: the switch written 0 before the rules are loaded and looked at every 5 s; not in
+      stock-online mode.  By the kernel images: the SIP helper is in the Dot 2, Echo 2, Echo Show 5 (both) and
+      Echo Show 8 (1st gen); the Shows run 4.9, where the switch is 0 by default (not looked at on one).  None in the
+      Dot 3's, Echo Input's, Dot 4's, Echo 4's or Echo Show 8's (2nd gen); the Dot 5s' configurations have it off.
+      The function run on the Dot 2: 1 became 0, the refused pair of ports then sent on a new connection, and stayed
+      refused on the one from before: hence the restart after the update.
+- [ ] A real call on a Dot 2 with this version (the reporter's worked with the switch 0 by hand).
+
+## One hassmic at a time (2026-12-31, issue #507)
+
+- [x] The report (a Dot 2): four hassmic processes, one started as `hassmic -V` to see the version, one `-P wyoming` beside
+      the configured ESPHome, one a zombie with a thread stuck in the kernel; "micAsr delivers nothing (status 112),
+      reopening" for hours, ports "cannot listen yet".  The mixer feeds micAsr to one client only.
+- [x] `instance.c`: a record lock on `state/running`, taken before anything else is touched; the second waits 5 s for one
+      that is ending, then ends with 75, which `main.sh` tries again every 10 s and does not count as a fast exit (five of
+      those put an update back).  A holder that ended but is stuck in the kernel is passed over: root's `main.sh` finds it (`hm_look`), since `/proc` is
+      mounted `hidepid=2` and hides it from hassmic.  hassmic refuses to run as root.  `--version`.
+- [x] On an Echo Dot 2 (2026-12-31): `-V` as root refused (2), as the daemon's user refused (75, naming the pid); the
+      satellite back after a `kill -9`; a made-up zombie that kept the lock (its files shared with a task that lived on):
+      the first start refused, `hm_look` named it, the next one passed it over and its self test passed, 26 s after the
+      service's start.
+- [ ] Why the reporter's first process got stuck: open, a log from a clean boot was asked for.

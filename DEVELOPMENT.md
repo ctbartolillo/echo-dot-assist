@@ -105,6 +105,7 @@ make unit                                         # C unit tests; microWakeWord 
 .venv/bin/python tests/fake_web.py                # the settings page: login by the action button, signed requests, export/import;
                                                   # one wait for the button, nobody else's login in the time after each
                                                   # (one_wait: contested, run out, approved; adb; "off"), the count of asks
+.venv/bin/python tests/fake_instance.py           # a second hassmic beside the first, --version, main.sh's loop around it
 .venv/bin/python tests/fake_web_conns.py          # the page's connections: silent and dripping ones, a browser's opened ahead,
                                                   # a slow phone, a slow upload
 .venv/bin/python tests/fake_web_artifacts.py      # models copied from one Echo to another through the page, root's installer
@@ -180,6 +181,7 @@ tests/otatool_test.sh                             # the PC's otatool (Python) ag
                                                  # stand-in, the Echo's own first, ledcontroller started again
 .venv/bin/python tests/fake_improv.py             # setup from a phone (Improv over BLE) on a fake Bluetooth controller,
                                                  # Wi-Fi through root's wifi.sh, adoption, factory reset
+.venv/bin/python tests/fake_ha_offline_ring.py    # the ring while Home Assistant is away: the wait, other patterns first, mute, do not disturb
 .venv/bin/python tests/fake_ha_clock.py           # the clock display (the Echo Dot 5 with clock) against build/hassmic-host-clock
 .venv/bin/python tests/fake_ha_bt_proxy.py        # the Bluetooth proxy switched off and on (issue #152) on that controller
 ```
@@ -219,7 +221,8 @@ Trial runs on the device: `scripts/deploy.sh`, then `adb shell sh /data/local/ha
 the satellite then runs `/data/local/hassmic/hassmic` in place of the installed copy, until the next update's install
 removes it, a start finds another update installed than the one it was pushed over (`hassmic.over` beside it), or it
 exits 5 times within 20 s each (moved to `hassmic.failed`; `main.sh` "trial", issue #251); `adb shell rm /data/local/hassmic/hassmic` goes back
-by hand.
+by hand.  Only one satellite runs at a time (`instance.c`, a lock on `state/running`): `stop hassmic` before `run.sh`, or it
+ends with 75 and names the one that runs.  `hassmic --version` prints the version.
 
 **The release build instead** (`scripts/lib/build.sh`): the scripts that need the Echo's binaries (`deploy.sh`,
 `install-system.sh`, `ota-push.sh`, the guided setup) take the bundle CI published of the checked-out commit when
@@ -347,7 +350,10 @@ goes into them must go into that key too (the step "Radio pins"). To build them 
 files under `ci-root/`, kept in the Actions cache per runner image, so apt runs only when GitHub's image is new),
 builds `make host-tests` against them and hands both on as one artifact (`tests-env`: `build/` and `ci-root/`, which
 the other jobs put on `PATH` and `LD_LIBRARY_PATH`); eight `test` jobs then run a shard each
-(`tests/run.py -j 2 --strict --shard K/8`), and two `unit` jobs half of `make unit` each (`--unit K/2`). Two tests at a
+(`tests/run.py -j 2 --strict --shard K/8`), and two `unit` jobs half of `make unit` each (`--unit K/2`; those that
+measure time, `UNIT_TIMED` in the Makefile, after the others, when nothing compiles beside them). `/tmp`, where the
+tests keep their files, is a tmpfs in all of them: hassmic syncs every state file, and the runner's disk is slow at
+that. uv comes through `.github/actions/uv`, which asks again when a download fails. Two tests at a
 time on a runner's four cores, and no reruns: a test that fails failed, there is no "flaky" in CI. Until 2026-12-08 all
 of them ran at once on one runner and a failure ran again alone; across 100 runs every one had some test fail under
 that load, and three races of hassmic's own hid among them as "flaky". The shards are packed by `DURATIONS` in

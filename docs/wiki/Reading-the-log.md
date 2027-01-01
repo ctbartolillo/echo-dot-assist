@@ -74,6 +74,7 @@ Lines marked *(detail)* are written only while that part's detail is on (above).
 | `wake word: no Home Assistant link, nothing started` | heard, but no Home Assistant to send it to |
 | `pipeline: nothing said` | Home Assistant's speech-to-text found no words |
 | `wake: the word ends -180 ms from Pryon's end ...` *(detail: Requests)* | where the request started after the wake word ([why](Wake-word-end.md)) |
+| `wake word in the request: the pause after it shortened by 670 ms` *(detail: Requests)* | you paused after the wake word; Home Assistant got that pause shorter, so it did not take it for the end of your request ([why](Wake-word-end.md#wake-word-in-the-request)) |
 | `arbitration: a0dbbafe heard it, score 1791, +233 ms` *(detail: Arbitration)* | another Echo heard the same wake word, and how late its claim came ([Several Echos](Several-Echos.md#how-long-they-wait)) |
 | `net: cannot resolve ...`, `net: cannot connect to ...`, `... IPv4, public: connect: ...` | the Echo could not fetch a reply, announcement or media: [No sound from replies](Music-and-volume.md#no-sound-from-replies-announcements-or-media) |
 | `media: ...: an address of ... bytes, longer than the 8191 this Echo takes: not fetched` | Home Assistant sent an address too long to fetch: [No sound from replies](Music-and-volume.md#no-sound-from-replies-announcements-or-media) |
@@ -81,6 +82,8 @@ Lines marked *(detail)* are written only while that part's detail is on (above).
 | `... does not check out` | an `https://` certificate was refused: [Home Assistant on HTTPS](Music-and-volume.md#home-assistant-on-https) |
 | `encryption: key change refused (plaintext connection ...)` | Home Assistant is too old to give the key: [the encryption key](Home-Assistant-connection.md#home-assistant-could-not-give-this-echo-its-encryption-key) |
 | `== update ...` | root at work on an update, `== update rejected: ...` one it refused ([Updates](Updates.md)) |
+| `another hassmic is running already (pid ...)`, `another hassmic is running, started by hand? pid ...` | a second hassmic was started, by hand or by a script, while one runs. Only one can have the microphone. The second line names the one that runs: restart the Echo, and remove whatever starts it. `hassmic --version` prints the version; `-V` does not, it starts a satellite |
+| `hassmic ... ended but is stuck in the kernel ...` | an earlier hassmic did not end properly: unplug the Echo for 10 seconds |
 | `hassmic exited rc=..., restart in 3 s` | hassmic stopped and is being started again: worth reporting with the lines before it |
 
 Many lines of root's scripts (updates, the firewall, Wi-Fi) start with `== `.

@@ -2,6 +2,96 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-31 — A pause after the wake word no longer ends the request
+
+- **"Wake word in the request": you can pause after the wake word** (issue #349). Home Assistant took the wake word for the
+  start of your command and the quiet after it for its end: "Alexa", a breath, "wie spät ist es" reached
+  speech-to-text as "Alexa" alone. Now the Echo plays that pause faster, down to about half a second: the surer it is
+  that nobody speaks, the faster. Your words, and what is just before and after them, stay as you said them. This works
+  with **Wake sound** on Automatic or Off, not with On, whose tone plays in the pause. Tested on the PC with Home
+  Assistant's own speech detector, not on an Echo yet.
+- **"Wake sound" is Automatic on a newly set up Echo**: no tone if you go straight on, a tone if you pause. With On, what
+  the microphones pick up of the tone can drown a short command (issue #82), and may make Home Assistant end the request
+  before you speak (issue #248, discussion #411). **An Echo already set up keeps its setting**: if requests end too
+  early, set **Voice › Wake sound** to Automatic.
+
+## 2026-12-31 — Phone calls over Bluetooth on the Echo Show 8 (2nd gen)
+
+- **An answered call played only garbled noise on the Echo Show 8 2nd gen** (issue #476). hassmic used a sound connection
+  that, going by the Echo's firmware, does not lead to its Bluetooth chip; it now uses the one that should. Not tried on
+  an Echo yet. Reported by Gusmao021.
+
+## 2026-12-31 — Only one hassmic at a time
+
+- **A second hassmic started by hand no longer breaks the one that runs** (issue #507). Two at once took the microphone, the
+  network ports and Bluetooth from each other, and the Echo heard nothing. The second one now ends and says which one is
+  running.
+- **`hassmic --version` prints the version.** `-V` looks as if it did, but it starts a satellite that leaves the volume alone.
+
+## 2026-12-31 — Phone calls by a plugin on the Echo Dot 2 and Echo 2
+
+- **A call answered at an Echo Dot 2 with the Phone (SIP) plugin kept ringing at the caller, and calls out did not go
+  out** (issue #508). A part of Amazon's Linux kernel that looks into phone traffic threw the Echo's answer away. It is now
+  switched off. The Echo 2 has the same part. **Restart the Echo once after this update**: a connection to the phone
+  system that already stands keeps the old behaviour. Found by m411b's tests; a real call with this version has not
+  been tried yet.
+
+## 2026-12-30 — Bluetooth: a missed answer no longer holds up connecting
+
+- **An Echo that calls a phone or a Bluetooth speaker could miss the answer if it was busy at that very moment.** It then
+  called no phone for 15 seconds, or showed the speaker as "connecting" and did not try again. Found by our tests; nobody
+  has reported it.
+
+## 2026-12-30 — Echo Shows: the date in a language of its own
+
+- **New setting "Date language"** (settings page, Screen › When idle): the language the screen writes the date in, apart
+  from "Language you speak". So the wake word can go by Spanish sounds, say, while the date is in Portuguese. The
+  default, "Same as Language you speak", leaves everything as it was. Suggested by giggio (issue #496), made by
+  sergiobuilds (#501).
+
+## 2026-12-30 — A guided setup for the Echo 4
+
+- **`scripts/setup.sh laser` goes through the whole install of an Echo 4 with you**, on Linux: gamer-firebreak and its USB
+  rules, the newest release's layer, the wiring, a try of the wires that writes nothing, the unlock, then your Wi-Fi and
+  settings. Until now it stopped and pointed to [the Echo 4's page](devices/laser/README.md#the-guided-setup).
+  It has run on two Echo 4s so far, the second without help; [its page](devices/laser/README.md#the-guided-setup) says what.
+- **When the unlock of an Echo 4, Echo Dot 5 (with or without clock) or Echo Dot 4 stops, the setup looks for the reason**: it tests the USB wires
+  with real amounts of data, and on the Echo 4 says when another Fire OS build is in the way, with the command that helps.
+  A backup that broke off no longer blocks the next try; it is moved aside. It also offers to keep the PC from putting USB
+  devices to sleep until it restarts.
+
+## 2026-12-30 — Kiosk Satellite's microphone on the Echo Show 5 and Echo Show 8
+
+- **An app plugin that talks, such as a doorbell's two-way talk, should now get the microphone on the Echo Show 5 (1st
+  and 2nd gen) and Echo Show 8 (1st gen)** while "Kiosk Satellite microphone" is on (issue #492). Until now Android
+  refused it there as long as the Echo listened for the wake word. Pick "Voice communication" in the plugin. This has not
+  been tried on an Echo yet: please say in the issue how it went. The Echo Show 8 (2nd gen) works as before.
+
+## 2026-12-30 — A guided setup for the Echo Dot 5 with clock
+
+- **`scripts/setup.sh cheesecake` goes through the install with you**, on Linux: the tools, this project's layer, the
+  wiring, a try of the wires that writes nothing, gamer-firebreak, then the Wi-Fi and your settings. It is new and has not
+  run on a real Echo yet: read [the model's page](devices/cheesecake/README.md) first, and please report how it went.
+- **The Echo Dot 5's guided setup now says to unplug the power and to tape over the pad right of the centre before you
+  solder**, as its page did already. On the Dot with clock that pad carries 12 V; on this one nobody has measured it.
+  The Echo Dot 4's says to unplug the power first too, and again when the wires do not answer and you go back to the joints.
+
+## 2026-12-30 — The ring can show that Home Assistant is away
+
+- **New setting "Show when Home Assistant is disconnected"** (settings page, Lights › Connection, off by default): the
+  ring pulses red once the Echo has had no connection to Home Assistant for a minute, and goes out as soon as it is
+  back. The Echo's other lights come first, and nothing shows while the microphones are off or in Do not disturb.
+- Its animation can be replaced: "No Home Assistant" under Light ring animations takes a design of your own.
+- On an Echo Show the light band pulses and the face says so, without waking a dark screen.
+
+## 2026-12-29 — Interrupting a reply
+
+- **Say the wake word while the Echo answers and it keeps listening for your next request.** With ESPHome the
+  microphone could close again before you had a chance to speak. The same could happen after the action button cut a
+  reply, or when Home Assistant asked you a question back, also with the wake word detected in Home Assistant.
+- **Cancel a request with the button and ask again at once: the second request is no longer cut off.** With ESPHome this
+  happened when the first one was cancelled before Home Assistant had answered it.
+
 ## 2026-12-29 — A wake word network anyone may use
 
 - **The neural network that finds the end of the wake word has a new version with an open licence** (CC BY 4.0). The one
